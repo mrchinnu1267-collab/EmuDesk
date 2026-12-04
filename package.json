@@ -28,6 +28,7 @@
   "build": {
     "appId": "dev.reconstructed.androidmanager",
     "productName": "Android Studio Desk",
+    "forceCodeSigning": true,
     "files": [
       "dist/**/*",
       "electron/**/*",
@@ -37,6 +38,8 @@
       "output": "release"
     },
     "win": {
+      "signAndEditExecutable": true,
+      "forceCodeSigning": true,
       "target": [
         "nsis",
         "zip"

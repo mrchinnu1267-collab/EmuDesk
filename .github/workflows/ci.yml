@@ -2,8 +2,11 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
 jobs:
   test-and-build:
     runs-on: windows-latest
@@ -16,3 +19,45 @@ jobs:
       - run: npm install
       - run: npm test
       - run: npm run build
+
+      - name: Check Windows code-signing secrets
+        id: csc
+        shell: pwsh
+        env:
+          HAS_LINK: ${{ secrets.WIN_CSC_LINK != '' }}
+          HAS_PASS: ${{ secrets.WIN_CSC_KEY_PASSWORD != '' }}
+        run: |
+          $ready = ($env:HAS_LINK -eq 'true') -and ($env:HAS_PASS -eq 'true')
+          echo "ready=$ready" >> $env:GITHUB_OUTPUT
+          if (-not $ready) {
+            Write-Host "WIN_CSC_LINK / WIN_CSC_KEY_PASSWORD not configured yet; skipping signed Windows packaging."
+          }
+
+      - name: Build signed Windows application
+        if: steps.csc.outputs.ready == 'true'
+        run: npm run dist:win
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+
+      - name: Verify Authenticode signature
+        if: steps.csc.outputs.ready == 'true'
+        shell: pwsh
+        run: |
+          $exes = Get-ChildItem -Path release -Filter "*.exe" -Recurse
+          foreach ($exe in $exes) {
+            $sig = Get-AuthenticodeSignature $exe.FullName
+            $sig | Format-List Path, Status, StatusMessage, SignerCertificate
+            if ($sig.Status -ne 'Valid') {
+              throw "Signature is not Valid for $($exe.FullName): $($sig.Status)"
+            }
+          }
+
+      - name: Upload signed Windows artifacts
+        if: steps.csc.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-signed-release
+          path: |
+            release/*.exe
+            release/*.zip
