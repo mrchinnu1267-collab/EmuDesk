@@ -241,14 +241,33 @@ function App() {
         runtime.handleMouseUp(event);
       }
     };
+    const onWindowKeyUp = event => {
+      if (keymapStateRef.current.mode === 'play') {
+        runtime.handleKeyUp(event);
+      }
+    };
+    const onWindowMouseMove = event => {
+      if (
+        keymapStateRef.current.mode === 'play' &&
+        runtime.freeLookState?.active &&
+        !document.pointerLockElement &&
+        !mirrorWrapRef.current?.contains(event.target)
+      ) {
+        runtime.handleMouseMove(event);
+      }
+    };
     document.addEventListener('pointerlockchange', onPointerLockChange);
     window.addEventListener('blur', onBlur);
     window.addEventListener('mouseup', onWindowMouseUp);
+    window.addEventListener('keyup', onWindowKeyUp);
+    window.addEventListener('mousemove', onWindowMouseMove);
 
     return () => {
       document.removeEventListener('pointerlockchange', onPointerLockChange);
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('mouseup', onWindowMouseUp);
+      window.removeEventListener('keyup', onWindowKeyUp);
+      window.removeEventListener('mousemove', onWindowMouseMove);
       runtime.releaseAll();
     };
   }, []);

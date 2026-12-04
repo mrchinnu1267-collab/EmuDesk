@@ -262,37 +262,44 @@ export class KeymapRuntime {
       const size = this.getScreenSize();
       const anchor = this._toScreen(fl.control.freeLookX ?? 0.69, fl.control.freeLookY ?? 0.43);
       if (serial && size && anchor) {
-        const dx = fl.pendingDx;
-        const dy = fl.pendingDy;
-        fl.pendingDx = 0;
-        fl.pendingDy = 0;
-        this._processLookDelta(fl, anchor.x, anchor.y, 3, dx, dy, fl.control, serial, size, this.getLegacyFallback(), { allowRecenter: false });
+        const dx = fl.remX || 0;
+        const dy = fl.remY || 0;
+        fl.remX = 0;
+        fl.remY = 0;
+        if (dx !== 0 || dy !== 0) {
+          this._processLookDelta(fl, anchor.x, anchor.y, 3, dx, dy, fl.control, serial, size, this.getLegacyFallback(), { allowRecenter: false });
+        }
       }
       return;
     }
 
-    const step = () => {
+    const step = now => {
       const state = this.freeLookState;
       if (!state || !state.active) return;
       state.rafId = 0;
 
-      // Exponential smoothing across display frames for fluid 360 free-look panning.
-      state.velX = state.velX * 0.45 + state.pendingDx * 0.55;
-      state.velY = state.velY * 0.45 + state.pendingDy * 0.55;
-      state.pendingDx = 0;
-      state.pendingDy = 0;
+      const ts = typeof now === 'number' && Number.isFinite(now) ? now : performance.now();
+      const dt = state.lastTs ? clamp(ts - state.lastTs, 1, 33) : 16.67;
+      state.lastTs = ts;
+
+      // Time-based displacement interpolation: 100% mass-conserving across 60–164 Hz.
+      const alpha = 1 - Math.exp(-dt / 14);
+      const stepX = Math.abs(state.remX) < 0.12 ? state.remX : state.remX * alpha;
+      const stepY = Math.abs(state.remY) < 0.12 ? state.remY : state.remY * alpha;
+      state.remX -= stepX;
+      state.remY -= stepY;
 
       const serial = this.getSerial();
       const size = this.getScreenSize();
       const anchor = this._toScreen(state.control.freeLookX ?? 0.69, state.control.freeLookY ?? 0.43);
-      if (serial && size?.width && size?.height && anchor && (Math.abs(state.velX) >= 0.05 || Math.abs(state.velY) >= 0.05)) {
+      if (serial && size?.width && size?.height && anchor && (stepX !== 0 || stepY !== 0)) {
         this._processLookDelta(
           state,
           anchor.x,
           anchor.y,
           3,
-          state.velX,
-          state.velY,
+          stepX,
+          stepY,
           state.control,
           serial,
           size,
@@ -301,11 +308,12 @@ export class KeymapRuntime {
         );
       }
 
-      if (Math.abs(state.velX) >= 0.08 || Math.abs(state.velY) >= 0.08 || Math.abs(state.pendingDx) >= 0.05 || Math.abs(state.pendingDy) >= 0.05) {
+      if (Math.abs(state.remX) >= 0.01 || Math.abs(state.remY) >= 0.01) {
         state.rafId = requestAnimationFrame(step);
       } else {
-        state.velX = 0;
-        state.velY = 0;
+        state.remX = 0;
+        state.remY = 0;
+        state.lastTs = 0;
       }
     };
 
@@ -322,8 +330,8 @@ export class KeymapRuntime {
     if (dx === 0 && dy === 0) return;
 
     if (this.freeLookState?.active) {
-      this.freeLookState.pendingDx += dx;
-      this.freeLookState.pendingDy += dy;
+      this.freeLookState.remX += dx;
+      this.freeLookState.remY += dy;
       this._scheduleFreeLookLoop();
       return;
     }
@@ -344,8 +352,13 @@ export class KeymapRuntime {
   handlePointerLockChange() {
     const target = this.getPointerLockElement();
     const locked = Boolean(target && document.pointerLockElement === target);
-    if (!locked && this.aimState?.locked) {
-      this._disengageAim(false);
+    if (!locked) {
+      if (this.freeLookState?.active && this.freeLookState.startedLock) {
+        this._stopFreeLook(false);
+      }
+      if (this.aimState?.locked) {
+        this._disengageAim(false);
+      }
     }
   }
 
@@ -688,10 +701,9 @@ export class KeymapRuntime {
       currentY: anchor?.y || 0,
       accumX: 0,
       accumY: 0,
-      pendingDx: 0,
-      pendingDy: 0,
-      velX: 0,
-      velY: 0,
+      remX: 0,
+      remY: 0,
+      lastTs: 0,
       rafId: 0,
       startedLock
     };
@@ -705,7 +717,7 @@ export class KeymapRuntime {
     this._notifyActive();
   }
 
-  _stopFreeLook() {
+  _stopFreeLook(exitLock = true) {
     const prev = this.freeLookState;
     if (!prev) return;
     this.freeLookState = null;
@@ -717,9 +729,15 @@ export class KeymapRuntime {
     const legacy = this.getLegacyFallback();
     const size = this.getScreenSize();
     if (prev.fingerDown && serial) {
+      if (size?.width && size?.height && (Math.abs(prev.remX) >= 0.5 || Math.abs(prev.remY) >= 0.5)) {
+        const anchor = this._toScreen(prev.control.freeLookX ?? 0.69, prev.control.freeLookY ?? 0.43);
+        if (anchor) {
+          this._processLookDelta(prev, anchor.x, anchor.y, 3, prev.remX, prev.remY, prev.control, serial, size, legacy, { allowRecenter: false });
+        }
+      }
       this._send(() => this.api.keymapTouchUp(serial, prev.currentX, prev.currentY, legacy, 3, size?.width, size?.height));
     }
-    if (prev.startedLock && typeof document !== 'undefined' && document.pointerLockElement) {
+    if (exitLock && prev.startedLock && typeof document !== 'undefined' && document.pointerLockElement) {
       try { document.exitPointerLock?.(); } catch { /* ignore */ }
     }
     this._notifyActive();

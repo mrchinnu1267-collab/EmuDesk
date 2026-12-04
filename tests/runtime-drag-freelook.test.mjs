@@ -125,3 +125,49 @@ test('Holding Fire and dragging past lookRadius or holding Scope chord never dro
   // Clamped safely inside right-half zone
   assert.ok(fireUps[0][2] >= Math.round(1280 * 0.52) && fireUps[0][2] < 1280);
 });
+
+test('Free Look rAF interpolation preserves 100% mouse displacement smoothly across frames', () => {
+  const { runtime, calls } = createHarness();
+  const noopEvent = extra => ({ preventDefault: () => {}, ...extra });
+
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCancel = globalThis.cancelAnimationFrame;
+  const queued = [];
+  let nextId = 1;
+  globalThis.requestAnimationFrame = cb => {
+    const id = nextId++;
+    queued.push({ id, cb });
+    return id;
+  };
+  globalThis.cancelAnimationFrame = id => {
+    const idx = queued.findIndex(item => item.id === id);
+    if (idx !== -1) queued.splice(idx, 1);
+  };
+
+  try {
+    assert.equal(runtime.handleKeyDown(noopEvent({ code: 'AltLeft', altKey: true })), true);
+    runtime.handleMouseMove({ movementX: 60, movementY: -30 });
+
+    // Drain rAF frames at 120 Hz (8.33ms steps)
+    let ts = 100;
+    let safety = 0;
+    while (queued.length > 0 && safety < 40) {
+      const frame = queued.shift();
+      ts += 8.33;
+      frame.cb(ts);
+      safety++;
+    }
+
+    assert.ok(safety > 1, 'Expected smooth multi-frame interpolation');
+    assert.equal(runtime.handleKeyUp(noopEvent({ code: 'AltLeft', altKey: false })), true);
+
+    const flDown = calls.find(c => c[0] === 'down' && c[1] === 3);
+    const flUp = calls.find(c => c[0] === 'up' && c[1] === 3);
+    assert.ok(flDown && flUp);
+    assert.equal(flUp[2], flDown[2] + 60);
+    assert.equal(flUp[3], flDown[3] - 30);
+  } finally {
+    globalThis.requestAnimationFrame = prevRaf;
+    globalThis.cancelAnimationFrame = prevCancel;
+  }
+});

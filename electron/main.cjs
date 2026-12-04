@@ -100,6 +100,7 @@ function createWindow() {
     minWidth: 1120,
     minHeight: 720,
     show: true,
+    autoHideMenuBar: true,
     backgroundColor: '#f6f8fc',
     title: 'Android Studio Desk',
     webPreferences: {
@@ -109,6 +110,7 @@ function createWindow() {
       sandbox: true
     }
   });
+  win.setMenuBarVisibility(false);
 
   win.once('ready-to-show', () => {
     win.show();
