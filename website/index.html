@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090d18">
+  <meta name="description" content="UNI Mobile Games — Android gaming controls, screen mirroring and keymapping from one desktop workspace.">
+  <title>UNI Mobile Games — Play with control</title>
+  <style>
+    :root{color-scheme:dark;--bg:#090d18;--panel:#111a2b;--muted:#9aa9c2;--text:#f5f7fb;--blue:#65a8ff;--cyan:#5eead4;--line:#24324a}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 78% 8%,#17345b 0,transparent 38%),radial-gradient(ellipse at 5% 50%,#142b3c 0,transparent 35%),var(--bg);color:var(--text);font:16px/1.6 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}
+    a{color:inherit;text-decoration:none}.wrap{width:min(1120px,calc(100% - 40px));margin:auto}
+    header{height:76px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #ffffff12}
+    .brand{display:flex;gap:12px;align-items:center;font-weight:800;letter-spacing:.2px}.logo{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,var(--blue),var(--cyan));display:grid;place-items:center;color:#07111f;font-weight:950}
+    nav{display:flex;gap:26px;color:var(--muted);font-size:14px}nav a:hover{color:white}
+    .hero{padding:94px 0 76px;display:grid;grid-template-columns:1.1fr .9fr;gap:54px;align-items:center}
+    .eyebrow{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border:1px solid #5eead444;border-radius:999px;color:#9ef5e7;background:#5eead40c;font-size:13px;font-weight:700}
+    h1{font-size:clamp(42px,6vw,70px);line-height:1.04;letter-spacing:-2.8px;margin:22px 0 20px}h1 span{background:linear-gradient(90deg,#8dc2ff,#72f0dc);background-clip:text;color:transparent}
+    .lead{max-width:590px;color:#b5c2d6;font-size:18px;line-height:1.75}.actions{display:flex;gap:14px;flex-wrap:wrap;margin-top:30px}
+    .btn{display:inline-flex;align-items:center;justify-content:center;padding:12px 19px;border-radius:12px;font-weight:750;border:1px solid var(--line);background:#111a2b}.btn.primary{background:linear-gradient(110deg,#6baeff,#62e8d5);color:#07111d;border:0}.btn:hover{transform:translateY(-1px)}
+    .preview{min-height:360px;border:1px solid #45608088;border-radius:24px;background:linear-gradient(145deg,#182943,#0d1524);padding:22px;box-shadow:0 25px 90px #0008;position:relative;overflow:hidden}
+    .preview:before{content:"";position:absolute;width:230px;height:230px;border-radius:50%;background:#5eead422;filter:blur(45px);right:-60px;top:-60px}
+    .window{position:relative;border:1px solid #40536e;border-radius:15px;overflow:hidden;background:#0a1220}.bar{height:38px;background:#17253a;display:flex;align-items:center;gap:6px;padding:0 13px}.dot{width:8px;height:8px;border-radius:50%;background:#7890ae}.screen{padding:18px;display:grid;grid-template-columns:95px 1fr;gap:13px;min-height:250px}.side,.mainbox,.tile{border:1px solid #2b3e58;background:#111e31;border-radius:9px}.side{padding:12px 8px}.side i{display:block;height:7px;border-radius:8px;background:#38516f;margin:13px 0}.mainbox{padding:13px}.mocktitle{height:10px;width:48%;background:#7bbcff;border-radius:8px;margin-bottom:14px}.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.tile{height:72px;padding:12px}.tile b{display:block;width:48%;height:7px;background:#5eead4;border-radius:8px;margin-bottom:9px}.tile span{display:block;width:78%;height:5px;background:#435875;border-radius:8px}
+    section{padding:62px 0}.section-head{text-align:center;max-width:650px;margin:0 auto 32px}.section-head h2{font-size:32px;letter-spacing:-1px;margin:0 0 8px}.section-head p{color:var(--muted);margin:0}
+    .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.card{padding:23px;border:1px solid var(--line);border-radius:17px;background:linear-gradient(145deg,#121d30,#0e1625)}.ico{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:#5eaaff1b;color:#91c6ff;font-size:21px}.card h3{margin:16px 0 7px;font-size:18px}.card p{margin:0;color:var(--muted);font-size:14px}
+    .notice{border:1px solid #39516d;background:#101d30;border-radius:16px;padding:20px 22px;color:#c0cee1}.notice strong{color:#fff}
+    footer{border-top:1px solid #ffffff15;padding:27px 0;color:var(--muted);font-size:13px;display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}
+    @media(max-width:800px){.hero{grid-template-columns:1fr;padding:64px 0 44px;gap:30px}.preview{min-height:300px}.grid{grid-template-columns:1fr}nav{gap:13px;font-size:12px}h1{letter-spacing:-1.8px}}
+  </style>
+</head>
+<body>
+  <header class="wrap">
+    <a class="brand" href="#"><span class="logo">U</span><span>UNI MOBILE GAMES</span></a>
+    <nav><a href="#features">Features</a><a href="#how">How it works</a><a href="https://github.com/mrchinnu1267-collab/UNI-Mobile-Games">GitHub</a></nav>
+  </header>
+  <main>
+    <section class="wrap hero">
+      <div>
+        <div class="eyebrow">✦ ANDROID GAMING WORKSPACE</div>
+        <h1>Play your way.<br><span>Own every move.</span></h1>
+        <p class="lead">A desktop companion for Android gaming, bringing device connection, screen mirroring and customizable game controls into one workspace.</p>
+        <div class="actions"><a class="btn primary" href="https://github.com/mrchinnu1267-collab/UNI-Mobile-Games">Explore the project ↗</a><a class="btn" href="#features">Discover features</a></div>
+      </div>
+      <div class="preview" aria-label="Illustration of a desktop gaming control workspace">
+        <div class="window"><div class="bar"><i class="dot"></i><i class="dot"></i><i class="dot"></i></div><div class="screen"><div class="side"><i></i><i></i><i></i><i></i></div><div class="mainbox"><div class="mocktitle"></div><div class="tiles"><div class="tile"><b></b><span></span></div><div class="tile"><b></b><span></span></div><div class="tile"><b></b><span></span></div><div class="tile"><b></b><span></span></div></div></div></div></div>
+      </div>
+    </section>
+    <section id="features" class="wrap">
+      <div class="section-head"><h2>One workspace. More control.</h2><p>Tools designed to help manage an Android gaming session from your desktop.</p></div>
+      <div class="grid">
+        <article class="card"><div class="ico">▣</div><h3>Screen mirroring</h3><p>View a connected Android device on your desktop while you play.</p></article>
+        <article class="card"><div class="ico">⌘</div><h3>Custom keymapping</h3><p>Configure keyboard and pointer controls with editable game-control profiles.</p></article>
+        <article class="card"><div class="ico">▥</div><h3>Device workspace</h3><p>Work with Android device connections and supporting desktop tools in one place.</p></article>
+      </div>
+    </section>
+    <section id="how" class="wrap">
+      <div class="section-head"><h2>Built as a desktop companion</h2><p>UNI Mobile Games includes native desktop integrations that a static website cannot run by itself.</p></div>
+      <div class="notice"><strong>Important:</strong> This page is the project website, not the desktop application. Screen mirroring, ADB/device access and native game-control features require the Windows desktop app and its local Android tools. A downloadable installer will be linked here when a verified release is published.</div>
+    </section>
+  </main>
+  <footer class="wrap"><span>© 2026 UNI Mobile Games</span><span><a href="https://github.com/mrchinnu1267-collab/UNI-Mobile-Games">Source code on GitHub ↗</a></span></footer>
+</body>
+</html>
