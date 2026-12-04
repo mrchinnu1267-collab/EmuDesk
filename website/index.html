@@ -24,6 +24,7 @@
     section{padding:62px 0}.section-head{text-align:center;max-width:650px;margin:0 auto 32px}.section-head h2{font-size:32px;letter-spacing:-1px;margin:0 0 8px}.section-head p{color:var(--muted);margin:0}
     .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.card{padding:23px;border:1px solid var(--line);border-radius:17px;background:linear-gradient(145deg,#121d30,#0e1625)}.ico{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:#5eaaff1b;color:#91c6ff;font-size:21px}.card h3{margin:16px 0 7px;font-size:18px}.card p{margin:0;color:var(--muted);font-size:14px}
     .notice{border:1px solid #39516d;background:#101d30;border-radius:16px;padding:20px 22px;color:#c0cee1}.notice strong{color:#fff}
+    .sha{margin-top:16px;font-size:12px;color:var(--muted);word-break:break-all}.sha code{background:#111e31;border:1px solid #2b3e58;padding:4px 8px;border-radius:7px;color:#dbeafe;font-family:ui-monospace,Consolas,monospace}
     footer{border-top:1px solid #ffffff15;padding:27px 0;color:var(--muted);font-size:13px;display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}
     @media(max-width:800px){.hero{grid-template-columns:1fr;padding:64px 0 44px;gap:30px}.preview{min-height:300px}.grid{grid-template-columns:1fr}nav{gap:13px;font-size:12px}h1{letter-spacing:-1.8px}}
   </style>
@@ -39,7 +40,12 @@
         <div class="eyebrow">✦ ANDROID GAMING WORKSPACE</div>
         <h1>Play your way.<br><span>Own every move.</span></h1>
         <p class="lead">A desktop companion for Android gaming, bringing device connection, screen mirroring and customizable game controls into one workspace.</p>
-        <div class="actions"><a class="btn primary" href="https://github.com/mrchinnu1267-collab/UNI-Mobile-Games">Explore the project ↗</a><a class="btn" href="#features">Discover features</a></div>
+        <div class="actions">
+          <a class="btn primary" href="https://github.com/mrchinnu1267-collab/UNI-Mobile-Games/releases/download/v0.1.0/Android.Studio.Desk.Setup.0.1.0.exe">Download Windows Installer (.exe · 80.1 MB)</a>
+          <a class="btn" href="https://github.com/mrchinnu1267-collab/UNI-Mobile-Games/releases" target="_blank" rel="noopener">All Releases ↗</a>
+          <a class="btn" href="#features">Discover features</a>
+        </div>
+        <div class="sha">SHA-256: <code>9E8FD1CEADF60E18949DB1561ECE13E5AF01F97D0A0C40EABC0125EF3B69FCA9</code></div>
       </div>
       <div class="preview" aria-label="Illustration of a desktop gaming control workspace">
         <div class="window"><div class="bar"><i class="dot"></i><i class="dot"></i><i class="dot"></i></div><div class="screen"><div class="side"><i></i><i></i><i></i><i></i></div><div class="mainbox"><div class="mocktitle"></div><div class="tiles"><div class="tile"><b></b><span></span></div><div class="tile"><b></b><span></span></div><div class="tile"><b></b><span></span></div><div class="tile"><b></b><span></span></div></div></div></div></div>
@@ -48,14 +54,14 @@
     <section id="features" class="wrap">
       <div class="section-head"><h2>One workspace. More control.</h2><p>Tools designed to help manage an Android gaming session from your desktop.</p></div>
       <div class="grid">
-        <article class="card"><div class="ico">▣</div><h3>Screen mirroring</h3><p>View a connected Android device on your desktop while you play.</p></article>
-        <article class="card"><div class="ico">⌘</div><h3>Custom keymapping</h3><p>Configure keyboard and pointer controls with editable game-control profiles.</p></article>
-        <article class="card"><div class="ico">▥</div><h3>Device workspace</h3><p>Work with Android device connections and supporting desktop tools in one place.</p></article>
+        <article class="card"><div class="ico">▣</div><h3>60–164 Hz Mirroring</h3><p>Hardware-accelerated H.264 scrcpy streaming with Large Screen &amp; Fullscreen theater mode.</p></article>
+        <article class="card"><div class="ico">⌘</div><h3>Free Fire HUD &amp; Keymapping</h3><p>1:1 Fire drag, simultaneous Scope chord, smoothed 360° Free Look (Alt), and WASD joystick.</p></article>
+        <article class="card"><div class="ico">▥</div><h3>Device &amp; AVD Workspace</h3><p>Manage ADB/Wi-Fi devices, create/tune AVDs, install APKs, and monitor live FPS &amp; meminfo.</p></article>
       </div>
     </section>
     <section id="how" class="wrap">
       <div class="section-head"><h2>Built as a desktop companion</h2><p>UNI Mobile Games includes native desktop integrations that a static website cannot run by itself.</p></div>
-      <div class="notice"><strong>Important:</strong> This page is the project website, not the desktop application. Screen mirroring, ADB/device access and native game-control features require the Windows desktop app and its local Android tools. A downloadable installer will be linked here when a verified release is published.</div>
+      <div class="notice"><strong>Important:</strong> Screen mirroring, ADB/device access and native game-control features require the Windows desktop installer above plus Android SDK (<code>adb</code>) and <code>scrcpy</code> installed on your PC. You can also run directly from source using <code>Launch Android Studio Desk.cmd</code> or <code>npm start</code>.</div>
     </section>
   </main>
   <footer class="wrap"><span>© 2026 UNI Mobile Games</span><span><a href="https://github.com/mrchinnu1267-collab/UNI-Mobile-Games">Source code on GitHub ↗</a></span></footer>
