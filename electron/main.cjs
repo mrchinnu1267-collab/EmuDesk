@@ -101,7 +101,7 @@ function createWindow() {
     minHeight: 720,
     show: true,
     autoHideMenuBar: true,
-    backgroundColor: '#f6f8fc',
+    backgroundColor: '#0b101b',
     title: 'Android Studio Desk',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),

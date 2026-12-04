@@ -1915,10 +1915,10 @@ function App() {
                 style={{
                   marginBottom: 18,
                   padding: 20,
-                  background: '#ffffff',
-                  border: '1px solid #e6eaf1',
+                  background: '#111827',
+                  border: '1px solid #1e293b',
                   borderRadius: 14,
-                  boxShadow: '0 4px 18px rgba(25, 40, 70, 0.04)'
+                  boxShadow: '0 10px 28px rgba(0, 0, 0, 0.35)'
                 }}
               >
                 <div style={{
@@ -1929,8 +1929,8 @@ function App() {
                   marginBottom: 16
                 }}>
                   <div>
-                    <h3 style={{ margin: 0, fontSize: 17 }}>Device information</h3>
-                    <p style={{ margin: '5px 0 0', color: '#718096', fontSize: 12 }}>
+                    <h3 style={{ margin: 0, fontSize: 17, color: '#f1f5f9' }}>Device information</h3>
+                    <p style={{ margin: '5px 0 0', color: '#94a3b8', fontSize: 12 }}>
                       Technical details reported by Android Debug Bridge
                     </p>
                   </div>
@@ -1967,13 +1967,14 @@ function App() {
                       key={label}
                       style={{
                         padding: '11px 12px',
-                        background: '#f7f9fc',
+                        background: '#0f172a',
+                        border: '1px solid #1e293b',
                         borderRadius: 9,
                         minWidth: 0
                       }}
                     >
                       <div style={{
-                        color: '#718096',
+                        color: '#94a3b8',
                         fontSize: 11,
                         marginBottom: 5,
                         textTransform: 'uppercase',
@@ -1982,7 +1983,7 @@ function App() {
                         {label}
                       </div>
                       <div style={{
-                        color: '#243247',
+                        color: '#f1f5f9',
                         fontSize: 13,
                         fontWeight: 600,
                         overflowWrap: 'anywhere'
@@ -2172,7 +2173,7 @@ function App() {
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
-              <label style={{ fontSize: 13, color: '#64748b' }}>Target device</label>
+              <label style={{ fontSize: 13, color: '#94a3b8' }}>Target device</label>
               <select
                 value={selectedSerial}
                 onChange={event => {
@@ -2181,7 +2182,7 @@ function App() {
                   setAppsSerial('');
                   setAppsError('');
                 }}
-                style={{ minWidth: 220, padding: '9px 12px', border: '1px solid #dce3ed', borderRadius: 9, background: '#fff' }}
+                style={{ minWidth: 220, padding: '9px 12px', border: '1px solid #283548', borderRadius: 9, background: '#172133', color: '#e2e8f0' }}
               >
                 <option value="">Select connected device</option>
                 {availableDevices.map(device => (
