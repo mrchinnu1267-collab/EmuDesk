@@ -1,6 +1,6 @@
 {
   "name": "bluestacks-reconstructed",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "description": "An independent Android emulator desktop manager built around the official Android SDK Emulator and ADB.",
   "main": "electron/main.cjs",
