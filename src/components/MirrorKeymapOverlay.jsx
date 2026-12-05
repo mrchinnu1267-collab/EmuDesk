@@ -138,6 +138,7 @@ export default function MirrorKeymapOverlay({
   profile,
   mode,
   opacity,
+  hudScale = 1,
   selectedControlId,
   activeIds,
   placementType,
@@ -207,6 +208,7 @@ export default function MirrorKeymapOverlay({
       ref={overlayRef}
       className={`km-overlay ${editMode ? 'is-editing' : ''} ${placementType ? 'is-placing' : ''}`}
       style={{
+        '--hud-scale': String(hudScale),
         pointerEvents: editMode ? 'auto' : 'none',
         opacity: showNodes ? opacity : 1
       }}

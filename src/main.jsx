@@ -54,8 +54,23 @@ function App() {
   const [keymapProfiles, setKeymapProfiles] = useState([]);
   const [activeProfileId, setActiveProfileId] = useState('');
   const [keymapMode, setKeymapMode] = useState('off'); // 'off' | 'edit' | 'play'
-  const [overlayOpacity, setOverlayOpacity] = useState(0.85);
+  const [overlayOpacity, setOverlayOpacity] = useState(() => {
+    const saved = Number(localStorage.getItem('desk.hudOpacity'));
+    return Number.isFinite(saved) && saved >= 0 && saved <= 1 ? saved : 0.85;
+  });
+  const [hudScale, setHudScale] = useState(() => {
+    const saved = Number(localStorage.getItem('desk.hudScale'));
+    return Number.isFinite(saved) && saved >= 0.6 && saved <= 1.5 ? saved : 1;
+  });
   const [legacyFallback, setLegacyFallback] = useState(false);
+
+  useEffect(() => {
+    try { localStorage.setItem('desk.hudOpacity', String(overlayOpacity)); } catch { /* ignore */ }
+  }, [overlayOpacity]);
+
+  useEffect(() => {
+    try { localStorage.setItem('desk.hudScale', String(hudScale)); } catch { /* ignore */ }
+  }, [hudScale]);
   const [selectedControlId, setSelectedControlId] = useState('');
   const [placementType, setPlacementType] = useState('');
   const [activeControlIds, setActiveControlIds] = useState(() => new Set());
@@ -1519,6 +1534,33 @@ function App() {
                     </select>
                   )}
 
+                  {keymapMode !== 'off' && (
+                    <div className="mirror-hud-sliders" title="Adjust HUD badge opacity and size">
+                      <label className="mirror-hud-ctrl">
+                        <span>HUD {Math.round(overlayOpacity * 100)}%</span>
+                        <input
+                          type="range"
+                          min="0"
+                          max="1"
+                          step="0.05"
+                          value={overlayOpacity}
+                          onChange={event => setOverlayOpacity(Number(event.target.value))}
+                        />
+                      </label>
+                      <label className="mirror-hud-ctrl">
+                        <span>Size {Math.round(hudScale * 100)}%</span>
+                        <input
+                          type="range"
+                          min="0.6"
+                          max="1.5"
+                          step="0.05"
+                          value={hudScale}
+                          onChange={event => setHudScale(Number(event.target.value))}
+                        />
+                      </label>
+                    </div>
+                  )}
+
                   <button
                     type="button"
                     className={`mirror-size-btn ${largeMirror ? 'active' : ''}`}
@@ -1609,6 +1651,7 @@ function App() {
                       profile={activeProfile}
                       mode={keymapMode}
                       opacity={overlayOpacity}
+                      hudScale={hudScale}
                       selectedControlId={selectedControlId}
                       activeIds={activeControlIds}
                       placementType={placementType}
@@ -1676,6 +1719,8 @@ function App() {
             setMode={setKeymapMode}
             overlayOpacity={overlayOpacity}
             setOverlayOpacity={setOverlayOpacity}
+            hudScale={hudScale}
+            setHudScale={setHudScale}
             legacyFallback={legacyFallback}
             setLegacyFallback={setLegacyFallback}
             selectedControlId={selectedControlId}

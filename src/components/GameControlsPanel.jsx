@@ -61,6 +61,8 @@ export default function GameControlsPanel({
   setMode,
   overlayOpacity,
   setOverlayOpacity,
+  hudScale = 1,
+  setHudScale,
   legacyFallback,
   setLegacyFallback,
   selectedControlId,
@@ -644,16 +646,29 @@ export default function GameControlsPanel({
 
             <div className="km-field-row" style={{ marginTop: 10 }}>
               <div className="km-field">
-                <label>Overlay opacity ({Math.round(overlayOpacity * 100)}%)</label>
+                <label>HUD opacity ({Math.round(overlayOpacity * 100)}%)</label>
                 <input
                   type="range"
-                  min="0.15"
+                  min="0"
                   max="1"
                   step="0.05"
                   value={overlayOpacity}
                   onChange={event => setOverlayOpacity(Number(event.target.value))}
                 />
               </div>
+              {setHudScale && (
+                <div className="km-field">
+                  <label>HUD size ({Math.round(hudScale * 100)}%)</label>
+                  <input
+                    type="range"
+                    min="0.6"
+                    max="1.5"
+                    step="0.05"
+                    value={hudScale}
+                    onChange={event => setHudScale(Number(event.target.value))}
+                  />
+                </div>
+              )}
               <label className="km-check">
                 <input
                   type="checkbox"
