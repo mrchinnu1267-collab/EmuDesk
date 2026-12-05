@@ -85,7 +85,8 @@ export default function GameControlsPanel({
   onDeleteControl,
   onJumpToMirror,
   largeMirror = false,
-  onToggleLargeMirror
+  onToggleLargeMirror,
+  embedded = false
 }) {
   const selectedControl = (activeProfile?.controls || []).find(c => c.id === selectedControlId) || null;
 
@@ -126,63 +127,8 @@ export default function GameControlsPanel({
     });
   };
 
-  return (
-    <section className="section" id="game-controls">
-      <div className="section-heading">
-        <div>
-          <h2>Game controls &amp; keymapping</h2>
-          <p>
-            Configure keyboard, WASD joystick, FPS mouse aim, rapid-tap, swipe, and macro overlays on the mirrored Android screen
-          </p>
-        </div>
-
-        <div className="heading-actions">
-          <div className="km-mode-tabs" role="group" aria-label="Keymap mode">
-            <button
-              type="button"
-              className={`km-mode-btn ${mode === 'off' ? 'active' : ''}`}
-              onClick={() => { setPlacementType(''); setMode('off'); }}
-            >
-              Off
-            </button>
-            <button
-              type="button"
-              className={`km-mode-btn ${mode === 'edit' ? 'active' : ''}`}
-              onClick={() => setMode('edit')}
-            >
-              <Edit3 size={13} />
-              Edit layout
-            </button>
-            <button
-              type="button"
-              className={`km-mode-btn play ${mode === 'play' ? 'active' : ''}`}
-              onClick={() => { setPlacementType(''); setMode('play'); }}
-            >
-              <Play size={13} />
-              Play active
-            </button>
-          </div>
-
-          {onToggleLargeMirror && (
-            <button
-              type="button"
-              className={`secondary-btn ${largeMirror ? 'primary' : ''}`}
-              onClick={onToggleLargeMirror}
-              title="Open game mirroring in full-viewport Large Screen mode"
-            >
-              {largeMirror ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-              {largeMirror ? 'Exit large' : 'Large screen'}
-            </button>
-          )}
-
-          <button type="button" className="secondary-btn" onClick={onJumpToMirror}>
-            <Gamepad2 size={15} />
-            Go to mirror
-          </button>
-        </div>
-      </div>
-
-      <div className="km-card">
+  const card = (
+    <div className={`km-card ${embedded ? 'km-card-embedded' : ''}`}>
         {/* Profile toolbar */}
         <div className="km-toolbar">
           <div className="km-toolbar-group">
@@ -681,6 +627,67 @@ export default function GameControlsPanel({
           </div>
         </div>
       </div>
+  );
+
+  if (embedded) return card;
+
+  return (
+    <section className="section" id="game-controls">
+      <div className="section-heading">
+        <div>
+          <h2>Game controls &amp; keymapping</h2>
+          <p>
+            Configure keyboard, WASD joystick, FPS mouse aim, rapid-tap, swipe, and macro overlays on the mirrored Android screen
+          </p>
+        </div>
+
+        <div className="heading-actions">
+          <div className="km-mode-tabs" role="group" aria-label="Keymap mode">
+            <button
+              type="button"
+              className={`km-mode-btn ${mode === 'off' ? 'active' : ''}`}
+              onClick={() => { setPlacementType(''); setMode('off'); }}
+            >
+              Off
+            </button>
+            <button
+              type="button"
+              className={`km-mode-btn ${mode === 'edit' ? 'active' : ''}`}
+              onClick={() => setMode('edit')}
+            >
+              <Edit3 size={13} />
+              Edit layout
+            </button>
+            <button
+              type="button"
+              className={`km-mode-btn play ${mode === 'play' ? 'active' : ''}`}
+              onClick={() => { setPlacementType(''); setMode('play'); }}
+            >
+              <Play size={13} />
+              Play active
+            </button>
+          </div>
+
+          {onToggleLargeMirror && (
+            <button
+              type="button"
+              className={`secondary-btn ${largeMirror ? 'primary' : ''}`}
+              onClick={onToggleLargeMirror}
+              title="Open game mirroring in full-viewport Large Screen mode"
+            >
+              {largeMirror ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+              {largeMirror ? 'Exit large' : 'Large screen'}
+            </button>
+          )}
+
+          <button type="button" className="secondary-btn" onClick={onJumpToMirror}>
+            <Gamepad2 size={15} />
+            Go to mirror
+          </button>
+        </div>
+      </div>
+
+      {card}
     </section>
   );
 }

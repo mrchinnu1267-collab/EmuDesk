@@ -95,6 +95,7 @@ function App() {
   const [avdBusy, setAvdBusy] = useState(false);
   const [largeMirror, setLargeMirror] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showLargeSetup, setShowLargeSetup] = useState(false);
 
   const inFlight = useRef(false);
   const mirrorPanelRef = useRef(null);
@@ -128,8 +129,11 @@ function App() {
   const toggleLargeMirror = useCallback(() => {
     setLargeMirror(prev => {
       const next = !prev;
-      if (!next && document.fullscreenElement) {
-        document.exitFullscreen().catch(() => {});
+      if (!next) {
+        setShowLargeSetup(false);
+        if (document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        }
       }
       return next;
     });
@@ -1440,7 +1444,7 @@ function App() {
 
             <div
               ref={mirrorPanelRef}
-              className={`mirror-panel ${largeMirror ? 'is-large' : ''}`}
+              className={`mirror-panel ${largeMirror ? 'is-large' : ''} ${largeMirror && showLargeSetup ? 'has-setup-drawer' : ''}`}
             >
               <div className="mirror-toolbar">
                 <span
@@ -1561,6 +1565,18 @@ function App() {
                     </div>
                   )}
 
+                  {(largeMirror || isFullscreen) && (
+                    <button
+                      type="button"
+                      className={`mirror-size-btn ${showLargeSetup ? 'active' : ''}`}
+                      onClick={() => setShowLargeSetup(prev => !prev)}
+                      title="Open full Game Controls & Keymapping setup inside Large Screen"
+                    >
+                      <Settings2 size={13} />
+                      {showLargeSetup ? 'Hide setup' : 'Setup'}
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     className={`mirror-size-btn ${largeMirror ? 'active' : ''}`}
@@ -1591,7 +1607,8 @@ function App() {
                 </span>
               </div>
 
-              <div className="mirror-stage">
+              <div className="mirror-large-body">
+                <div className="mirror-stage">
                 {(mirrorMode === 'stream' && mirroring && selectedSerial) || frame ? (
                   <div
                     ref={mirrorWrapRef}
@@ -1679,6 +1696,57 @@ function App() {
                           : 'Connect a device and select it above.')}
                     </p>
                   </div>
+                )}
+                </div>
+
+                {largeMirror && showLargeSetup && (
+                  <aside className="mirror-setup-drawer" aria-label="Game controls setup">
+                    <div className="mirror-setup-drawer-head">
+                      <strong>Controls &amp; HUD setup</strong>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        onClick={() => setShowLargeSetup(false)}
+                        title="Close setup drawer"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                    <GameControlsPanel
+                      embedded
+                      profiles={keymapProfiles}
+                      activeProfile={activeProfile}
+                      mode={keymapMode}
+                      setMode={setKeymapMode}
+                      overlayOpacity={overlayOpacity}
+                      setOverlayOpacity={setOverlayOpacity}
+                      hudScale={hudScale}
+                      setHudScale={setHudScale}
+                      legacyFallback={legacyFallback}
+                      setLegacyFallback={setLegacyFallback}
+                      selectedControlId={selectedControlId}
+                      setSelectedControlId={setSelectedControlId}
+                      placementType={placementType}
+                      setPlacementType={setPlacementType}
+                      aimLocked={aimLocked}
+                      apps={apps}
+                      onSelectProfile={id => {
+                        setActiveProfileId(id);
+                        setSelectedControlId('');
+                      }}
+                      onSaveProfile={handleSaveProfile}
+                      onCreateProfile={handleCreateProfile}
+                      onDuplicateProfile={handleDuplicateProfile}
+                      onDeleteProfile={handleDeleteProfile}
+                      onResetDefaults={handleResetDefaults}
+                      onImportProfile={handleImportProfile}
+                      onExportProfile={handleExportProfile}
+                      onUpdateProfile={handleUpdateProfile}
+                      onAddControl={handleAddControl}
+                      onUpdateControl={handleUpdateControl}
+                      onDeleteControl={handleDeleteControl}
+                    />
+                  </aside>
                 )}
               </div>
 

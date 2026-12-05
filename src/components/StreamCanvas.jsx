@@ -240,7 +240,7 @@ export default function StreamCanvas({
         display: 'block',
         '--mirror-ar': String(aspectNumber),
         width: largeScreen
-          ? 'min(calc(100vw - 24px), calc((100vh - 96px) * var(--mirror-ar)))'
+          ? 'min(calc(100vw - var(--mirror-pad-x, 24px)), calc((100vh - 96px) * var(--mirror-ar)))'
           : 'auto',
         height: 'auto',
         maxWidth: '100%',
