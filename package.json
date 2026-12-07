@@ -1,6 +1,6 @@
 {
   "name": "android-studio-desk",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "description": "UNI Mobile Games — Android Studio Desk, an independent Windows Android device workspace.",
   "main": "electron/main.cjs",
