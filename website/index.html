@@ -4,203 +4,34 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0b0f17" />
-  <meta name="description" content="UNI Mobile Games — Minimal Android desktop mirroring and game controls for Windows." />
-  <title>UNI Mobile Games</title>
+  <meta name="description" content="UNI Mobile Games — Android Studio Desk for Windows, with Android device management, screen mirroring and configurable game controls." />
+  <title>UNI Mobile Games — Android Studio Desk</title>
   <style>
-    :root {
-      color-scheme: dark;
-      --bg: #0b0f17;
-      --surface: #121824;
-      --border: #1e293b;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --accent: #f8fafc;
-      --accent-text: #0b0f17;
-    }
-
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
-
-    body {
-      background: var(--bg);
-      color: var(--text);
-      font: 15px/1.65 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      -webkit-font-smoothing: antialiased;
-    }
-
-    a {
-      color: inherit;
-      text-decoration: none;
-    }
-
-    .wrap {
-      width: min(760px, calc(100% - 40px));
-      margin: 0 auto;
-    }
-
-    header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 28px 0;
-      border-bottom: 1px solid var(--border);
-    }
-
-    .brand {
-      font-size: 14px;
-      font-weight: 600;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-    }
-
-    nav {
-      display: flex;
-      gap: 20px;
-      font-size: 13px;
-      color: var(--muted);
-    }
-
-    nav a:hover {
-      color: var(--text);
-    }
-
-    .hero {
-      padding: 72px 0 56px;
-    }
-
-    .version {
-      font-size: 12px;
-      color: var(--muted);
-      margin-bottom: 14px;
-    }
-
-    h1 {
-      font-size: clamp(32px, 5vw, 44px);
-      font-weight: 650;
-      line-height: 1.15;
-      letter-spacing: -0.03em;
-      margin-bottom: 14px;
-    }
-
-    .lead {
-      color: var(--muted);
-      font-size: 16px;
-      max-width: 52ch;
-      margin-bottom: 28px;
-    }
-
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-      align-items: center;
-    }
-
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 11px 18px;
-      border-radius: 8px;
-      font-size: 14px;
-      font-weight: 550;
-      border: 1px solid var(--border);
-      transition: opacity 0.15s ease;
-    }
-
-    .btn:hover {
-      opacity: 0.88;
-    }
-
-    .btn-primary {
-      background: var(--accent);
-      color: var(--accent-text);
-      border-color: var(--accent);
-    }
-
-    .btn-ghost {
-      background: transparent;
-      color: var(--text);
-    }
-
-    .meta {
-      margin-top: 18px;
-      font-size: 12px;
-      color: var(--muted);
-      word-break: break-all;
-    }
-
-    .meta code {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      color: #cbd5e1;
-    }
-
-    .list {
-      border-top: 1px solid var(--border);
-      padding: 40px 0;
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 24px;
-    }
-
-    .item h2 {
-      font-size: 14px;
-      font-weight: 600;
-      margin-bottom: 6px;
-    }
-
-    .item p {
-      font-size: 13px;
-      color: var(--muted);
-    }
-
-    .note {
-      border: 1px solid var(--border);
-      background: var(--surface);
-      border-radius: 10px;
-      padding: 18px 20px;
-      margin-bottom: 48px;
-      font-size: 13px;
-      color: var(--muted);
-    }
-
-    .note strong {
-      color: var(--text);
-      font-weight: 600;
-    }
-
-    .note code {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      color: #e2e8f0;
-    }
-
-    footer {
-      border-top: 1px solid var(--border);
-      padding: 24px 0 36px;
-      display: flex;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 12px;
-      font-size: 12px;
-      color: var(--muted);
-    }
-
-    footer a:hover {
-      color: var(--text);
-    }
-
-    @media (max-width: 680px) {
-      .hero {
-        padding: 48px 0 40px;
-      }
-      .list {
-        grid-template-columns: 1fr;
-        gap: 18px;
-      }
-    }
+    :root { color-scheme: dark; --bg:#0b0f17; --surface:#121824; --border:#1e293b; --text:#f8fafc; --muted:#94a3b8; --accent:#f8fafc; --accent-text:#0b0f17; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { background:var(--bg); color:var(--text); font:15px/1.65 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; -webkit-font-smoothing:antialiased; }
+    a { color:inherit; text-decoration:none; }
+    .wrap { width:min(820px,calc(100% - 40px)); margin:0 auto; }
+    header { display:flex; align-items:center; justify-content:space-between; padding:28px 0; border-bottom:1px solid var(--border); }
+    .brand { font-size:14px; font-weight:650; letter-spacing:.04em; text-transform:uppercase; }
+    nav { display:flex; gap:20px; font-size:13px; color:var(--muted); }
+    nav a:hover, footer a:hover { color:var(--text); }
+    .hero { padding:72px 0 56px; }
+    .version { font-size:12px; color:var(--muted); margin-bottom:14px; }
+    h1 { font-size:clamp(32px,5vw,46px); font-weight:680; line-height:1.13; letter-spacing:-.035em; margin-bottom:16px; }
+    .lead { color:var(--muted); font-size:16px; max-width:60ch; margin-bottom:28px; }
+    .actions { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+    .btn { display:inline-flex; align-items:center; justify-content:center; padding:11px 18px; border-radius:8px; font-size:14px; font-weight:550; border:1px solid var(--border); }
+    .btn-primary { background:var(--accent); color:var(--accent-text); border-color:var(--accent); }
+    .btn-ghost { background:transparent; }
+    .meta { margin-top:18px; font-size:12px; color:var(--muted); }
+    .grid { border-top:1px solid var(--border); padding:38px 0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:24px; }
+    .item h2 { font-size:14px; font-weight:650; margin-bottom:6px; }
+    .item p { font-size:13px; color:var(--muted); }
+    .note { border:1px solid var(--border); background:var(--surface); border-radius:10px; padding:18px 20px; margin-bottom:48px; font-size:13px; color:var(--muted); }
+    .note strong { color:var(--text); }
+    footer { border-top:1px solid var(--border); padding:24px 0 36px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px; font-size:12px; color:var(--muted); }
+    @media(max-width:680px) { .hero { padding:48px 0 40px; } .grid { grid-template-columns:1fr; gap:18px; } }
   </style>
 </head>
 <body>
@@ -212,73 +43,30 @@
         <a href="https://github.com/mrchinnu1267-collab/UNI-Mobile-Games" target="_blank" rel="noopener">GitHub</a>
       </nav>
     </header>
-
     <main>
       <section class="hero">
-        <div class="version">Windows 10 / 11 (x64) · v0.2.2</div>
-        <h1>Android gaming on desktop, kept simple.</h1>
-        <p class="lead">
-          60–164 Hz H.264 screen mirroring, 1:1 Fire drag, 100% smooth Free Look, Large Screen &amp; Fullscreen Setup drawer, and live HUD opacity/size controls.
-        </p>
-
+        <div class="version">Android Studio Desk · Windows 10 / 11 (x64) · v0.2.2</div>
+        <h1>Your Android device workspace on Windows.</h1>
+        <p class="lead">Manage Android SDK devices, mirror a connected phone, and configure keyboard and mouse controls through an independent desktop application.</p>
         <div class="actions">
-          <a
-            class="btn btn-primary"
-            href="https://github.com/mrchinnu1267-collab/UNI-Mobile-Games/releases/latest"
-            target="_blank"
-            rel="noopener"
-          >
-            Download Latest Release (Windows)
-          </a>
-          <a
-            class="btn btn-ghost"
-            href="https://github.com/mrchinnu1267-collab/UNI-Mobile-Games/releases"
-            target="_blank"
-            rel="noopener"
-          >
-            All Releases
-          </a>
-          <a
-            class="btn btn-ghost"
-            href="https://github.com/mrchinnu1267-collab/UNI-Mobile-Games"
-            target="_blank"
-            rel="noopener"
-          >
-            Source Code
-          </a>
+          <a class="btn btn-primary" href="https://github.com/mrchinnu1267-collab/UNI-Mobile-Games/releases/latest" target="_blank" rel="noopener">Download latest release</a>
+          <a class="btn btn-ghost" href="https://github.com/mrchinnu1267-collab/UNI-Mobile-Games/releases" target="_blank" rel="noopener">All releases</a>
+          <a class="btn btn-ghost" href="https://github.com/mrchinnu1267-collab/UNI-Mobile-Games" target="_blank" rel="noopener">Source code</a>
         </div>
-
-        <p class="meta">
-          Includes Windows installer (<code>.exe</code>) and portable archive (<code>.zip</code>) on GitHub Releases.
-        </p>
+        <p class="meta">Windows installer (.exe) and portable archive (.zip) are listed on GitHub Releases. Review each release's requirements and notes before installation.</p>
       </section>
-
-      <section class="list">
-        <div class="item">
-          <h2>High-FPS Mirroring</h2>
-          <p>H.264 WebCodecs stream up to 164 Hz with Large Screen and Fullscreen Setup drawer.</p>
-        </div>
-        <div class="item">
-          <h2>Game Controls</h2>
-          <p>Free Fire HUD with 1:1 Fire drag, Scope chord, live HUD opacity/size sliders, and smooth Alt Free Look.</p>
-        </div>
-        <div class="item">
-          <h2>Device Workspace</h2>
-          <p>Minimalist dark UI with ADB, AVD management, APK install, and live CPU/RAM/FPS diagnostics.</p>
-        </div>
+      <section class="grid">
+        <div class="item"><h2>Android workspace</h2><p>Discover ADB devices, work with Android Virtual Devices, and manage supported device tasks.</p></div>
+        <div class="item"><h2>Screen mirroring</h2><p>View a connected Android screen using the project's documented streaming components.</p></div>
+        <div class="item"><h2>Game controls</h2><p>Configure keyboard and mouse mappings, HUD controls, and profiles for supported workflows.</p></div>
       </section>
-
       <section class="note">
-        <strong>Requirements &amp; Windows note:</strong> Requires Android SDK (<code>adb</code>) and <code>scrcpy</code>.
-        If Windows SmartScreen appears on first launch, choose <em>More info → Run anyway</em>. If your PC has Windows 11 Smart App Control enabled while the installer is unsigned, run from source with <code>npm install &amp;&amp; npm start</code> or <code>Launch Android Studio Desk.cmd</code>.
+        <strong>Compatibility and security:</strong> Requires the Android SDK/ADB and, for applicable mirroring features, scrcpy components. Check the release notes for current prerequisites. Windows may show a publisher or SmartScreen warning if a downloaded binary is unsigned or not yet trusted. Check the file's digital signature rather than relying on website claims. Do not bypass security warnings unless you have independently verified the download and understand the risk.
       </section>
     </main>
-
     <footer>
-      <span>UNI Mobile Games · v0.2.2 · Free code signing provided by <a href="https://signpath.io/?utm_source=foundation&utm_medium=project&utm_campaign=uni-mobile-games" target="_blank" rel="noopener">SignPath.io</a>, certificate by <a href="https://signpath.org" target="_blank" rel="noopener">SignPath Foundation</a></span>
-      <a href="https://github.com/mrchinnu1267-collab/UNI-Mobile-Games" target="_blank" rel="noopener">
-        github.com/mrchinnu1267-collab/UNI-Mobile-Games
-      </a>
+      <span>UNI Mobile Games · Android Studio Desk · v0.2.2</span>
+      <a href="https://github.com/mrchinnu1267-collab/UNI-Mobile-Games" target="_blank" rel="noopener">GitHub repository</a>
     </footer>
   </div>
 </body>
