@@ -19,7 +19,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm install
+      - run: npm ci
       - run: npm test
       - run: npm run build
 
@@ -71,6 +71,18 @@ jobs:
             release/*.exe
             release/*.zip
 
+      - name: Generate SHA-256 checksums
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem -Path release -File | Where-Object { $_.Extension -in '.exe', '.zip' }
+          if (-not $files) { throw "No Windows release assets found in release/." }
+          $lines = foreach ($file in $files) {
+            $hash = (Get-FileHash -Path $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($file.Name)"
+          }
+          $lines | Set-Content -Path release/SHA256SUMS.txt -Encoding ascii
+
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
@@ -79,3 +91,4 @@ jobs:
           files: |
             release/*.exe
             release/*.zip
+            release/SHA256SUMS.txt
