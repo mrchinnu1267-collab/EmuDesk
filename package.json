@@ -1,8 +1,8 @@
 {
-  "name": "bluestacks-reconstructed",
+  "name": "android-studio-desk",
   "version": "0.2.2",
   "private": true,
-  "description": "An independent Android emulator desktop manager built around the official Android SDK Emulator and ADB.",
+  "description": "UNI Mobile Games — Android Studio Desk, an independent Windows Android device workspace.",
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "concurrently -k \"vite --host 127.0.0.1\" \"wait-on http://127.0.0.1:5173 && node scripts/launch-electron.cjs\"",
@@ -10,7 +10,7 @@
     "start": "node scripts/launch-electron.cjs",
     "test": "node --test",
     "pack:dir": "npm run build && electron-builder --dir",
-    "dist:win": "npm run build && electron-builder --win nsis"
+    "dist:win": "npm run build && electron-builder --win nsis zip"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
@@ -28,7 +28,7 @@
   "build": {
     "appId": "dev.reconstructed.androidmanager",
     "productName": "Android Studio Desk",
-    "forceCodeSigning": true,
+    "forceCodeSigning": false,
     "files": [
       "dist/**/*",
       "electron/**/*",
@@ -39,7 +39,7 @@
     },
     "win": {
       "signAndEditExecutable": true,
-      "forceCodeSigning": true,
+      "forceCodeSigning": false,
       "target": [
         "nsis",
         "zip"
