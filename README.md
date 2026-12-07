@@ -1,73 +1,99 @@
-# Android Studio Desk (working title)
+# UNI Mobile Games — Android Studio Desk
 
-An independent Windows-focused Android emulator manager. This project is **not BlueStacks**, is not affiliated with Google or BlueStacks, and does not copy their proprietary code, assets, branding, or services.
+UNI Mobile Games is the project home for **Android Studio Desk**, an independent Windows desktop application for managing Android SDK virtual devices and connected Android devices, with additional screen-mirroring and game-control capabilities documented in the current release.
 
-## Current scope (v0.1.0)
+The project is independent. It is not affiliated with Google, Android, BlueStacks, or any game publisher, and it does not use their proprietary branding or code.
 
-The first milestone is a desktop control plane around the official Android SDK Emulator and ADB. It provides:
+## Current release
 
-- Android SDK discovery (`ANDROID_SDK_ROOT`, `ANDROID_HOME`, and common OS defaults)
-- AVD profile listing
-- Launching AVDs with the installed Android Emulator
-- ADB device listing and refresh
-- APK installation to a selected connected device
-- Device screenshot capture to the user's Pictures folder
-- Shutdown request for running emulator instances
-- Activity log and setup guidance
+**Latest published version:** v0.2.2  
+**Platform:** Windows 10/11, 64-bit  
+**Downloads:** [GitHub Releases](https://github.com/mrchinnu1267-collab/UNI-Mobile-Games/releases/latest)
 
-It does **not** implement a hypervisor, Android runtime, GPU virtualization, Google Play services, game mapping, multi-instance orchestration, or BlueStacks compatibility yet. Those are future milestones and must be designed and validated separately.
+The latest release includes a Windows installer and portable ZIP archive. Review the release notes and requirements before installing.
+
+## Capabilities
+
+- Android SDK and ADB device discovery
+- AVD/device workspace and emulator launch management
+- Android screen mirroring using the project's documented H.264/scrcpy pipeline
+- Configurable keyboard and mouse game-control mappings
+- Control profiles and HUD configuration
+- Performance diagnostics
+- APK installation initiated by the user
+
+Actual support depends on the release, Android SDK/platform-tools setup, connected device, and PC hardware. Consult the release notes for version-specific functionality.
 
 ## Requirements
 
-- Windows 10/11 x64 for the initial target
-- Node.js 22 or newer
-- Android Studio, or Android SDK Command-line Tools
-- Android SDK Platform-Tools (`adb`)
-- Android Emulator package
-- At least one Android Virtual Device created in Android Studio Device Manager
+- Windows 10 or Windows 11, 64-bit
+- Node.js 22 or newer for building from source
+- Android SDK / Android SDK Platform-Tools (ADB)
+- Android Emulator for AVD management
+- scrcpy components where required by the mirroring feature
 
-Set `ANDROID_SDK_ROOT` to your SDK directory if it is not in the default location. A typical Windows path is `%LOCALAPPDATA%\Android\Sdk`.
+Refer to the documentation and installer notes for the exact dependencies applicable to your release.
+
+## Download and installation
+
+1. Open [the latest release](https://github.com/mrchinnu1267-collab/UNI-Mobile-Games/releases/latest).
+2. Read the release notes and verify the asset name and version.
+3. Download the Windows installer or portable ZIP.
+4. Review the Windows security and installation notes before running it.
+5. Configure Android SDK/ADB and scrcpy as described by the documentation.
+
+**Code-signing status:** Do not assume a release is signed. Check the digital signature in Windows file properties and the release notes for each asset. A GitHub-hosted download and a SHA-256 checksum do not by themselves establish publisher identity.
 
 ## Development
 
+Install dependencies:
+
 ```powershell
 npm install
+```
+
+Run the application in development mode:
+
+```powershell
 npm run dev
 ```
 
-## Tests and build
+Run tests and build:
 
 ```powershell
 npm test
 npm run build
 ```
 
-Create a Windows installer (on a Windows build host):
+Create a Windows distribution package:
 
 ```powershell
 npm run dist:win
 ```
 
-The installer output is written to `release/`.
+See [CONTRIBUTING.md](CONTRIBUTING.md) before submitting changes.
 
-## Safety and implementation notes
+## Security and responsible use
 
-- The desktop renderer has `nodeIntegration: false`, `contextIsolation: true`, and a restricted preload bridge.
-- Process execution uses argument arrays with `spawn`, not shell command concatenation.
-- AVD names and ADB serials are validated before use.
-- Only user-selected APK files are installed; this app does not download APKs.
-- Runtime behavior is delegated to the Android SDK tools installed by the user.
-- Do not install or run untrusted APKs on a personal device or account. Use a disposable AVD for testing unknown apps.
+- Use Android debugging only with devices you own or are explicitly authorized to manage.
+- Review Android permission prompts and grant only the access needed for the feature you intend to use.
+- Install APK files only from sources you trust; use disposable test devices for unknown apps.
+- Report security vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+- Review third-party tool and SDK licences; Android SDK tools and scrcpy components remain subject to their own terms.
 
-## Roadmap
+## Project status and testing
 
-1. Finish Windows SDK discovery and runtime smoke tests.
-2. Add AVD creation/configuration through supported `avdmanager`/`sdkmanager` workflows.
-3. Add per-instance controls, logs, file transfer and screen streaming.
-4. Add configurable keyboard/mouse mapping with explicit user profiles.
-5. Add performance telemetry and GPU capability diagnostics.
-6. Evaluate cross-platform packaging and optional virtualization backends.
+This project is actively evolving. The release history is available on [GitHub Releases](https://github.com/mrchinnu1267-collab/UNI-Mobile-Games/releases). Compatibility, performance and feature availability may change between versions. Do not treat locally observed benchmark figures as universal guarantees.
 
-## License
+## Licence
 
-MIT. See [LICENSE](LICENSE). Android SDK Emulator and platform tools remain subject to their own licenses and terms.
+This repository includes an MIT licence. It grants broad permission to use, modify, distribute and commercially use the covered project code, subject to the licence terms. Third-party components and bundled tools may have separate licences and obligations.
+
+**Commercial-product note:** An MIT-licensed release cannot be presented as an exclusive proprietary copy of the same code. Paid support, services, hosting, or separately developed proprietary components may be possible, but any commercial model should be reviewed to ensure it does not restrict rights already granted to recipients under MIT.
+
+## Links
+
+- [Latest release](https://github.com/mrchinnu1267-collab/UNI-Mobile-Games/releases/latest)
+- [All releases](https://github.com/mrchinnu1267-collab/UNI-Mobile-Games/releases)
+- [Issues and bug reports](https://github.com/mrchinnu1267-collab/UNI-Mobile-Games/issues)
+- [Source repository](https://github.com/mrchinnu1267-collab/UNI-Mobile-Games)
