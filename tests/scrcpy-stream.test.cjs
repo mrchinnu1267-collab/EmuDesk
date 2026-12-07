@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   ScrcpyPacketParser,
+  ScrcpyAudioParser,
   buildTouchMessage,
   buildKeycodeMessage,
   buildTextMessage,
@@ -74,4 +75,25 @@ test('buildKeycodeMessage, buildTextMessage, buildScrollMessage, and buildBackOr
 
   const backMsg = buildBackOrScreenOnMessage(0);
   assert.deepEqual([...backMsg], [4, 0]);
+});
+
+test('ScrcpyAudioParser skips config packets and emits raw PCM frames', () => {
+  const packets = [];
+  const parser = new ScrcpyAudioParser(pkt => packets.push(pkt));
+
+  const cfgHdr = Buffer.alloc(12);
+  cfgHdr.writeBigUInt64BE(1n << 63n, 0); // PACKET_FLAG_CONFIG
+  cfgHdr.writeUInt32BE(4, 8);
+  const cfgData = Buffer.from([0x00, 0x00, 0xbb, 0x80]);
+
+  const pcmHdr = Buffer.alloc(12);
+  pcmHdr.writeBigUInt64BE(42000n, 0);
+  pcmHdr.writeUInt32BE(8, 8);
+  const pcmData = Buffer.from([0x00, 0x40, 0x00, 0xc0, 0x01, 0x00, 0xff, 0x7f]);
+
+  parser.push(Buffer.concat([cfgHdr, cfgData, pcmHdr, pcmData]));
+
+  assert.equal(packets.length, 1);
+  assert.equal(packets[0].ptsUs, 42000);
+  assert.equal(packets[0].data.length, 8);
 });

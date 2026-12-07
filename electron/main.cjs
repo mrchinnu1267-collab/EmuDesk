@@ -895,6 +895,13 @@ ipcMain.handle('desk:start-stream', async (_event, rawSerial, rawOptions = {}) =
     },
     reason => {
       win?.webContents.send('desk:stream-closed', { serial, reason });
+    },
+    audioPkt => {
+      win?.webContents.send('desk:audio-packet', {
+        serial,
+        ptsUs: audioPkt.ptsUs,
+        data: audioPkt.data
+      });
     }
   );
 });

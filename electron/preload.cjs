@@ -65,6 +65,12 @@ contextBridge.exposeInMainWorld('androidDesk', {
     ipcRenderer.on('desk:stream-closed', listener);
     return () => ipcRenderer.removeListener('desk:stream-closed', listener);
   },
+  onAudioPacket: callback => {
+    if (typeof callback !== 'function') throw new TypeError('onAudioPacket requires a callback.');
+    const listener = (_event, packet) => callback(packet);
+    ipcRenderer.on('desk:audio-packet', listener);
+    return () => ipcRenderer.removeListener('desk:audio-packet', listener);
+  },
   mirrorTap: (serial, x, y, w, h) =>
     ipcRenderer.invoke('desk:mirror-tap', serial, x, y, w, h),
   mirrorTouch: (serial, action, pointerId, x, y, w, h) =>

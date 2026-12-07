@@ -963,6 +963,24 @@ footer span {
   cursor: pointer;
 }
 
+.mirror-audio-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #cbd5e1;
+  cursor: pointer;
+}
+
+.mirror-audio-btn:hover {
+  background: #161d2b;
+  color: #f8fafc;
+}
+
 .mirror-stage {
   min-height: 440px;
   padding: 18px;

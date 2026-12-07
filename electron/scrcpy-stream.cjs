@@ -5,6 +5,7 @@ const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 
 const PTS_MASK = (1n << 60n) - 1n;
+const PACKET_FLAG_CONFIG = 1n << 63n;
 
 function inspectAnnexB(buf) {
   let isConfig = false;
@@ -219,6 +220,52 @@ class ScrcpyPacketParser {
   }
 }
 
+/**
+ * Parses scrcpy's 12-byte audio-meta packets (raw PCM 16-bit LE 48kHz stereo).
+ */
+class ScrcpyAudioParser {
+  constructor(onPacket) {
+    this.onPacket = onPacket;
+    this.chunks = [];
+    this.totalBytes = 0;
+  }
+
+  push(chunk) {
+    if (!chunk || !chunk.length) return;
+    this.chunks.push(chunk);
+    this.totalBytes += chunk.length;
+    if (this.totalBytes < 12) return;
+
+    const buf = this.chunks.length === 1 ? this.chunks[0] : Buffer.concat(this.chunks, this.totalBytes);
+    let offset = 0;
+
+    while (buf.length - offset >= 12) {
+      const ptsAndFlags = buf.readBigUInt64BE(offset);
+      const size = buf.readUInt32BE(offset + 8);
+      if (size > 4 * 1024 * 1024) {
+        this.chunks = [];
+        this.totalBytes = 0;
+        throw new Error(`Invalid scrcpy audio packet size: ${size}`);
+      }
+      if (buf.length - offset < 12 + size) break;
+
+      const payloadStart = offset + 12;
+      const payload = Buffer.from(buf.subarray(payloadStart, payloadStart + size));
+      offset = payloadStart + size;
+
+      const isConfig = (ptsAndFlags & PACKET_FLAG_CONFIG) !== 0n;
+      if (isConfig || payload.length === 0) continue;
+
+      const ptsUs = Number(ptsAndFlags & PTS_MASK);
+      this.onPacket({ ptsUs, data: payload });
+    }
+
+    const remaining = buf.length - offset;
+    this.chunks = remaining > 0 ? [Buffer.from(buf.subarray(offset))] : [];
+    this.totalBytes = remaining;
+  }
+}
+
 function buildTouchMessage(action, pointerId, x, y, screenWidth, screenHeight) {
   const buf = Buffer.allocUnsafe(32);
   buf.writeUInt8(2, 0); // TYPE_INJECT_TOUCH_EVENT
@@ -293,7 +340,7 @@ class ScrcpyStreamManager {
     return Boolean(s && s.active);
   }
 
-  async start(serial, options = {}, onPacket, onClose) {
+  async start(serial, options = {}, onPacket, onClose, onAudioPacket) {
     await this.stop(serial);
 
     const adb = this.getAdbPath();
@@ -305,6 +352,7 @@ class ScrcpyStreamManager {
     const maxFps = Math.max(30, Math.min(240, Number(options.maxFps) || 120));
     const maxSize = Number.isInteger(options.maxSize) && options.maxSize >= 0 ? options.maxSize : 1280;
     const bitRate = Math.max(2_000_000, Math.min(32_000_000, Number(options.bitRate) || 16_000_000));
+    const audioEnabled = options.audio !== false;
 
     // Read screen dimensions for accurate scrcpy control coordinate injection.
     const sizeOut = await this.runAdb(adb, ['-s', serial, 'shell', 'wm', 'size']).catch(() => ({ stdout: '' }));
@@ -321,7 +369,8 @@ class ScrcpyStreamManager {
       'app_process', '/', 'com.genymobile.scrcpy.Server', '5.0.1',
       `scid=${scid}`,
       'tunnel_forward=true',
-      'audio=false',
+      `audio=${audioEnabled ? 'true' : 'false'}`,
+      ...(audioEnabled ? ['audio_codec=raw', 'audio_source=output'] : []),
       'video=true',
       'control=true',
       'video_codec=h264',
@@ -346,6 +395,7 @@ class ScrcpyStreamManager {
       scid,
       proc,
       videoSocket: null,
+      audioSocket: null,
       controlSocket: null,
       screenWidth,
       screenHeight,
@@ -355,14 +405,17 @@ class ScrcpyStreamManager {
 
     try {
       const { socket: videoSocket, leftover } = await connectVideoWithDummy(port, 45, 80);
+      const audioSocket = audioEnabled ? await connectWithRetry(port, 20, 60).catch(() => null) : null;
       const controlSocket = await connectWithRetry(port, 20, 60);
       if (!session.active) {
         videoSocket.destroy();
+        audioSocket?.destroy();
         controlSocket.destroy();
         return session;
       }
 
       session.videoSocket = videoSocket;
+      session.audioSocket = audioSocket;
       session.controlSocket = controlSocket;
 
       const parser = new ScrcpyPacketParser(pkt => {
@@ -381,6 +434,20 @@ class ScrcpyStreamManager {
           this.stop(serial);
         }
       });
+
+      if (audioSocket && typeof onAudioPacket === 'function') {
+        const audioParser = new ScrcpyAudioParser(pkt => {
+          if (session.active) onAudioPacket(pkt);
+        });
+        audioSocket.on('data', chunk => {
+          try {
+            audioParser.push(chunk);
+          } catch {
+            audioSocket.destroy();
+          }
+        });
+        audioSocket.on('error', () => {});
+      }
 
       const cleanup = reason => {
         if (!session.active) return;
@@ -461,6 +528,7 @@ class ScrcpyStreamManager {
     this.sessions.delete(serial);
 
     try { session.videoSocket?.destroy(); } catch { /* ignore */ }
+    try { session.audioSocket?.destroy(); } catch { /* ignore */ }
     try { session.controlSocket?.destroy(); } catch { /* ignore */ }
     try {
       if (session.proc && session.proc.exitCode === null && !session.proc.killed) {
@@ -482,6 +550,7 @@ class ScrcpyStreamManager {
 
 module.exports = {
   ScrcpyPacketParser,
+  ScrcpyAudioParser,
   ScrcpyStreamManager,
   findScrcpyServer,
   buildTouchMessage,

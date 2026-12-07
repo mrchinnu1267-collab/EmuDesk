@@ -5,13 +5,14 @@ import {
   Activity, AlertCircle, AppWindow, ArrowDownToLine, ChevronRight,
   CircleHelp, Cpu, Download, FolderOpen, Gamepad2, HardDrive,
   Layers3, Maximize2, Minimize2, Monitor, Play, Plus, RefreshCw, Search, Settings2,
-  Smartphone, Square, Terminal, Wifi, X
+  Smartphone, Square, Terminal, Volume2, VolumeX, Wifi, X
 } from 'lucide-react';
 import './styles.css';
 import MirrorKeymapOverlay from './components/MirrorKeymapOverlay.jsx';
 import GameControlsPanel from './components/GameControlsPanel.jsx';
 import PerformancePanel from './components/PerformancePanel.jsx';
 import StreamCanvas from './components/StreamCanvas.jsx';
+import { StreamAudioEngine } from './audio/StreamAudioEngine.js';
 import { createBlankProfile, createControl } from './keymap/presets.js';
 import { ANDROID_KEYCODE_MAP, getAndroidMetaState } from './keymap/androidKeycodes.js';
 import { KeymapRuntime } from './keymap/runtime.js';
@@ -96,9 +97,15 @@ function App() {
   const [largeMirror, setLargeMirror] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showLargeSetup, setShowLargeSetup] = useState(false);
+  const [audioMuted, setAudioMuted] = useState(() => localStorage.getItem('desk.audioMuted') === 'true');
+  const [audioBoost, setAudioBoost] = useState(() => {
+    const saved = Number(localStorage.getItem('desk.audioBoost'));
+    return Number.isFinite(saved) && saved >= 1 && saved <= 4 ? saved : 1.5;
+  });
 
   const inFlight = useRef(false);
   const mirrorPanelRef = useRef(null);
+  const audioEngineRef = useRef(null);
   const mirrorImageRef = useRef(null);
   const mirrorCanvasRef = useRef(null);
   const mirrorWrapRef = useRef(null);
@@ -106,6 +113,16 @@ function App() {
   const keymapRuntimeRef = useRef(null);
   const keymapStateRef = useRef({});
   const deviceScreenSizeRef = useRef(null);
+
+  useEffect(() => {
+    try { localStorage.setItem('desk.audioMuted', String(audioMuted)); } catch { /* ignore */ }
+    audioEngineRef.current?.setMuted(audioMuted);
+  }, [audioMuted]);
+
+  useEffect(() => {
+    try { localStorage.setItem('desk.audioBoost', String(audioBoost)); } catch { /* ignore */ }
+    audioEngineRef.current?.setBoost(audioBoost);
+  }, [audioBoost]);
 
   useEffect(() => {
     const onFullscreenChange = () => {
@@ -313,10 +330,21 @@ function App() {
       setMirrorError('');
       setFrame('');
 
+      const audioEngine = new StreamAudioEngine();
+      audioEngine.setMuted(audioMuted);
+      audioEngine.setBoost(audioBoost);
+      audioEngineRef.current = audioEngine;
+
       const unsubClosed = window.androidDesk.onStreamClosed?.(payload => {
         if (active && payload?.serial === selectedSerial) {
           setStreamActive(false);
           setMirrorError(`Stream ended (${payload.reason || 'closed'}).`);
+        }
+      });
+
+      const unsubAudio = window.androidDesk.onAudioPacket?.(packet => {
+        if (active && packet?.serial === selectedSerial) {
+          audioEngine.pushPcm(packet.data);
         }
       });
 
@@ -332,7 +360,8 @@ function App() {
           .startStream(selectedSerial, {
             maxFps: mirrorFps,
             maxSize: streamResolution,
-            bitRate: streamBitRate
+            bitRate: streamBitRate,
+            audio: true
           })
           .then(info => {
             if (!active) return;
@@ -355,6 +384,11 @@ function App() {
         clearTimeout(startTimer);
         setStreamActive(false);
         unsubClosed?.();
+        unsubAudio?.();
+        audioEngine.dispose();
+        if (audioEngineRef.current === audioEngine) {
+          audioEngineRef.current = null;
+        }
         window.androidDesk.stopStream?.(selectedSerial).catch(() => {});
       };
     }
@@ -436,6 +470,7 @@ function App() {
     if (!mirroring || !selectedSerial || (!streamActive && !frame)) return;
 
     event.currentTarget.focus();
+    audioEngineRef.current?.resume();
 
     if (keymapMode === 'play' && keymapRuntimeRef.current?.isMouseEventMapped(event)) {
       event.preventDefault();
@@ -1560,6 +1595,36 @@ function App() {
                           step="0.05"
                           value={hudScale}
                           onChange={event => setHudScale(Number(event.target.value))}
+                        />
+                      </label>
+                    </div>
+                  )}
+
+                  {mirrorMode === 'stream' && (
+                    <div className="mirror-hud-sliders" title="Mobile media/game audio on laptop (excludes call audio) + Sound Booster">
+                      <button
+                        type="button"
+                        className="mirror-audio-btn"
+                        onClick={() => {
+                          audioEngineRef.current?.resume();
+                          setAudioMuted(prev => !prev);
+                        }}
+                        title={audioMuted ? 'Unmute mobile audio' : 'Mute mobile audio'}
+                      >
+                        {audioMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                      </button>
+                      <label className="mirror-hud-ctrl">
+                        <span>Boost {Math.round(audioBoost * 100)}%</span>
+                        <input
+                          type="range"
+                          min="1"
+                          max="4"
+                          step="0.1"
+                          value={audioBoost}
+                          onChange={event => {
+                            audioEngineRef.current?.resume();
+                            setAudioBoost(Number(event.target.value));
+                          }}
                         />
                       </label>
                     </div>
