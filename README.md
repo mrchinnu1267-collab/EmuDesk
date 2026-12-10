@@ -1,6 +1,6 @@
-# UNI Mobile Games — EmuDesk
+# EmuDesk
 
-UNI Mobile Games is the project home for **EmuDesk**, an independent Windows desktop application for managing Android SDK virtual devices and connected Android devices, with additional screen-mirroring and game-control capabilities documented in the current release.
+**EmuDesk** is an independent Windows desktop application for Android screen mirroring, audio forwarding with Sound Booster, and configurable keyboard and mouse game controls, with supporting ADB/AVD device management.
 
 The project is independent. It is not affiliated with Google, Android, BlueStacks, or any game publisher, and it does not use their proprietary branding or code.
 
