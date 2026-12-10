@@ -1118,7 +1118,7 @@ function App() {
 
           <div>
             <strong>EmuDesk</strong>
-            <span>ANDROID CONTROL CENTER</span>
+            <span>ANDROID SCREEN MIRRORING &amp; GAMING</span>
           </div>
         </div>
 
@@ -1227,7 +1227,7 @@ function App() {
           </div>
 
           <div className="profile">
-            <div className="avatar">AS</div>
+            <div className="avatar">ED</div>
 
             <div>
               <strong>Local workspace</strong>
@@ -1242,13 +1242,13 @@ function App() {
       <main className="main-area">
         <header className="topbar">
           <div className="breadcrumbs">
-            Workspace <ChevronRight size={14} /> <b>Overview</b>
+            EmuDesk <ChevronRight size={14} /> <b>Mirroring &amp; Controls</b>
           </div>
 
           <div className="top-actions">
             <div className={`connection ${status.ready ? 'online' : ''}`}>
               <span />
-              {status.ready ? 'SDK connected' : 'SDK not detected'}
+              {status.ready ? 'ADB ready' : 'ADB setup needed'}
             </div>
 
             <button
@@ -1262,35 +1262,22 @@ function App() {
               />
             </button>
 
-            <div className="avatar small">AS</div>
+            <div className="avatar small">ED</div>
           </div>
         </header>
 
         <div className="content">
           <section className="welcome-row">
             <div>
-              <div className="eyebrow">ANDROID ENVIRONMENT</div>
+              <div className="eyebrow">ANDROID SCREEN MIRRORING &amp; GAMING</div>
 
-              <h1>Your device workspace.</h1>
+              <h1>Your Android screen, on your PC.</h1>
 
               <p>
-                Launch virtual devices, manage connected phones and install
-                APKs — all from one place.
+                Connect your Android device, mirror its screen and configure
+                keyboard and mouse controls for supported games.
               </p>
             </div>
-
-            <button
-              className="primary-btn"
-              onClick={() => {
-                setShowCreateAvd(true);
-                document.getElementById('instances')?.scrollIntoView({
-                  behavior: 'smooth'
-                });
-              }}
-            >
-              <Plus size={17} />
-              New virtual device
-            </button>
           </section>
 
           {notice && (
@@ -1320,41 +1307,45 @@ function App() {
                 <Monitor size={19} />
               </div>
 
-              <span>Virtual devices</span>
-              <strong>{status.avds.length}</strong>
-              <small>Available AVD profiles</small>
+              <span>Mirroring status</span>
+              <strong className="status-word">
+                {mirroring ? (streamActive ? 'Live' : 'Connecting') : 'Ready'}
+              </strong>
+              <small>
+                {mirroring
+                  ? mirrorMode === 'stream'
+                    ? `${streamMetrics.streamFps} FPS · ${streamMetrics.renderHz} Hz`
+                    : 'PNG fallback active'
+                  : 'No active session'}
+              </small>
             </div>
 
             <div className="stat-card">
               <div className="stat-icon green">
-                <HardDrive size={19} />
+                <Wifi size={19} />
               </div>
 
-              <span>SDK status</span>
-
+              <span>Active session</span>
               <strong className="status-word">
-                {status.ready ? 'Ready' : 'Setup needed'}
+                {mirroring && selectedSerial ? selectedSerial : 'None'}
               </strong>
-
               <small>
-                {status.ready
-                  ? 'Android tools detected'
-                  : 'SDK path not found'}
+                {mirroring
+                  ? keymapMode === 'play'
+                    ? 'Game controls active'
+                    : 'Mirroring active'
+                  : 'Select a device below'}
               </small>
             </div>
 
             <div className="stat-card">
               <div className="stat-icon orange">
-                <Wifi size={19} />
+                <Gamepad2 size={19} />
               </div>
 
-              <span>ADB connection</span>
-
-              <strong className="status-word">
-                {running ? 'Active' : 'Idle'}
-              </strong>
-
-              <small>Local device bridge</small>
+              <span>Control profiles</span>
+              <strong>{keymapProfiles.length}</strong>
+              <small>{activeProfile ? activeProfile.name : 'No active profile'}</small>
             </div>
           </section>
 
@@ -1751,14 +1742,14 @@ function App() {
                     <strong>
                       {mirrorError
                         ? 'Screen preview unavailable'
-                        : 'Your Android screen will appear here'}
+                        : 'Connect your Android device and select Start Mirroring'}
                     </strong>
 
                     <p>
                       {mirrorError ||
                         (selectedSerial
-                          ? 'Select Start mirroring to begin.'
-                          : 'Connect a device and select it above.')}
+                          ? `Device ${selectedSerial} is ready. Select Start mirroring above to begin.`
+                          : 'Connect your phone via USB Debugging or Wi-Fi ADB, then select it above.')}
                     </p>
                   </div>
                 )}
