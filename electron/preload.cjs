@@ -106,6 +106,12 @@ contextBridge.exposeInMainWorld('androidDesk', {
   openSdkManager: () =>
     ipcRenderer.invoke('desk:open-sdk-manager'),
 
+  // AUTO-UPDATE
+  checkUpdate: () =>
+    ipcRenderer.invoke('desk:check-update'),
+  installUpdate: (downloadUrl, assetName) =>
+    ipcRenderer.invoke('desk:install-update', downloadUrl, assetName),
+
   // GAME CONTROLS & KEYMAPPING
   keymapListProfiles: () =>
     ipcRenderer.invoke('desk:keymap-list-profiles'),

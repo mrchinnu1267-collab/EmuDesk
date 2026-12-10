@@ -1,6 +1,6 @@
 {
   "name": "android-studio-desk",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "private": true,
   "description": "EmuDesk — Android screen mirroring, audio forwarding, and game controls for Windows.",
   "main": "electron/main.cjs",
@@ -10,7 +10,8 @@
     "start": "node scripts/launch-electron.cjs",
     "test": "node --test",
     "pack:dir": "npm run build && electron-builder --dir",
-    "dist:win": "npm run build && electron-builder --win nsis zip"
+    "dist:win": "npm run build && electron-builder --win nsis zip",
+    "release:all": "powershell -ExecutionPolicy Bypass -File scripts/release-all.ps1"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",

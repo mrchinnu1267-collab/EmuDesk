@@ -102,6 +102,8 @@ function App() {
     const saved = Number(localStorage.getItem('desk.audioBoost'));
     return Number.isFinite(saved) && saved >= 1 && saved <= 4 ? saved : 1.5;
   });
+  const [updateInfo, setUpdateInfo] = useState(null);
+  const [updatingApp, setUpdatingApp] = useState(false);
 
   const inFlight = useRef(false);
   const mirrorPanelRef = useRef(null);
@@ -113,6 +115,33 @@ function App() {
   const keymapRuntimeRef = useRef(null);
   const keymapStateRef = useRef({});
   const deviceScreenSizeRef = useRef(null);
+
+  const handleCheckUpdate = useCallback(async (silent = false) => {
+    try {
+      const info = await window.androidDesk.checkUpdate?.();
+      if (info) setUpdateInfo(info);
+    } catch (error) {
+      if (!silent) {
+        setNotice(error?.message || 'Could not check for updates.');
+      }
+    }
+  }, []);
+
+  const handleInstallUpdate = useCallback(async () => {
+    if (!updateInfo?.downloadUrl || updatingApp) return;
+    setUpdatingApp(true);
+    try {
+      await window.androidDesk.installUpdate?.(updateInfo.downloadUrl, updateInfo.assetName);
+    } catch (error) {
+      setNotice(error?.message || 'Failed to download update.');
+    } finally {
+      setUpdatingApp(false);
+    }
+  }, [updateInfo, updatingApp]);
+
+  useEffect(() => {
+    handleCheckUpdate(true);
+  }, [handleCheckUpdate]);
 
   useEffect(() => {
     try { localStorage.setItem('desk.audioMuted', String(audioMuted)); } catch { /* ignore */ }
@@ -1246,6 +1275,30 @@ function App() {
           </div>
 
           <div className="top-actions">
+            {updateInfo?.hasUpdate ? (
+              <button
+                type="button"
+                className="primary-btn"
+                style={{ height: 30, padding: '0 10px', fontSize: 10.5 }}
+                disabled={updatingApp}
+                onClick={handleInstallUpdate}
+                title={`Download and install EmuDesk v${updateInfo.latestVersion}`}
+              >
+                <ArrowDownToLine size={14} />
+                {updatingApp ? 'Updating…' : `Update v${updateInfo.latestVersion}`}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="secondary-btn"
+                style={{ height: 30, padding: '0 10px', fontSize: 10 }}
+                onClick={() => handleCheckUpdate(false)}
+                title="Check for EmuDesk updates from GitHub"
+              >
+                {updateInfo?.currentVersion ? `v${updateInfo.currentVersion}` : 'Check update'}
+              </button>
+            )}
+
             <div className={`connection ${status.ready ? 'online' : ''}`}>
               <span />
               {status.ready ? 'ADB ready' : 'ADB setup needed'}

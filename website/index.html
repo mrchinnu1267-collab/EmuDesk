@@ -7,7 +7,7 @@
   <meta name="description" content="EmuDesk for Windows — Android screen mirroring, audio forwarding, and configurable game controls." />
   <title>EmuDesk — Android Screen Mirroring &amp; Gaming</title>
   <style>
-    :root { color-scheme: dark; --bg:#0b0f17; --surface:#121824; --border:#1e293b; --text:#f8fafc; --muted:#94a3b8; --accent:#f8fafc; --accent-text:#0b0f17; }
+    :root { color-scheme: dark; --bg:#0b0f17; --surface:#121824; --border:#1e293b; --text:#f8fafc; --muted:#94a3b8; --accent:#f8fafc; --accent-text:#0b0f17; --star:#fbbf24; }
     * { box-sizing:border-box; margin:0; padding:0; }
     body { background:var(--bg); color:var(--text); font:15px/1.65 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; -webkit-font-smoothing:antialiased; }
     a { color:inherit; text-decoration:none; }
@@ -16,19 +16,44 @@
     .brand { font-size:14px; font-weight:650; letter-spacing:.04em; text-transform:uppercase; }
     nav { display:flex; gap:20px; font-size:13px; color:var(--muted); }
     nav a:hover, footer a:hover { color:var(--text); }
-    .hero { padding:72px 0 56px; }
+    .hero { padding:68px 0 48px; }
     .version { font-size:12px; color:var(--muted); margin-bottom:14px; }
     h1 { font-size:clamp(32px,5vw,46px); font-weight:680; line-height:1.13; letter-spacing:-.035em; margin-bottom:16px; }
     .lead { color:var(--muted); font-size:16px; max-width:60ch; margin-bottom:28px; }
     .actions { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
-    .btn { display:inline-flex; align-items:center; justify-content:center; padding:11px 18px; border-radius:8px; font-size:14px; font-weight:550; border:1px solid var(--border); }
+    .btn { display:inline-flex; align-items:center; justify-content:center; padding:11px 18px; border-radius:8px; font-size:14px; font-weight:550; border:1px solid var(--border); cursor:pointer; }
     .btn-primary { background:var(--accent); color:var(--accent-text); border-color:var(--accent); }
-    .btn-ghost { background:transparent; }
-    .meta { margin-top:18px; font-size:12px; color:var(--muted); }
+    .btn-ghost { background:transparent; color:var(--text); }
+    .btn:disabled { opacity:.55; cursor:not-allowed; }
+    .stats-row { margin-top:20px; display:flex; flex-wrap:wrap; gap:18px; font-size:13px; color:var(--muted); }
+    .stats-row strong { color:var(--text); font-weight:650; }
+    .star-inline { color:var(--star); }
+    .meta { margin-top:12px; font-size:12px; color:var(--muted); }
     .grid { border-top:1px solid var(--border); padding:38px 0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:24px; }
     .item h2 { font-size:14px; font-weight:650; margin-bottom:6px; }
     .item p { font-size:13px; color:var(--muted); }
-    .note { border:1px solid var(--border); background:var(--surface); border-radius:10px; padding:18px 20px; margin-bottom:48px; font-size:13px; color:var(--muted); }
+    .reviews-section { border-top:1px solid var(--border); padding:38px 0; }
+    .reviews-head { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:12px; margin-bottom:20px; }
+    .reviews-head h2 { font-size:18px; font-weight:650; }
+    .reviews-head span { font-size:13px; color:var(--muted); }
+    .review-form { border:1px solid var(--border); background:var(--surface); border-radius:10px; padding:18px; display:grid; gap:12px; margin-bottom:22px; }
+    .star-picker { display:flex; align-items:center; gap:6px; }
+    .star-btn { background:transparent; border:0; font-size:22px; line-height:1; color:#334155; cursor:pointer; padding:2px; transition:transform .1s ease, color .1s ease; }
+    .star-btn.active { color:var(--star); }
+    .star-btn:hover { transform:scale(1.1); }
+    .review-form input, .review-form textarea { width:100%; background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:7px; padding:10px 12px; font:14px/1.45 inherit; outline:none; }
+    .review-form input:focus, .review-form textarea:focus { border-color:#475569; }
+    .review-form textarea { min-height:82px; resize:vertical; }
+    .form-foot { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+    .form-msg { font-size:12px; color:var(--muted); }
+    .review-list { display:grid; gap:12px; }
+    .review-card { border:1px solid var(--border); background:var(--surface); border-radius:10px; padding:15px 18px; }
+    .review-top { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:6px; }
+    .review-top strong { font-size:13.5px; }
+    .review-stars { color:var(--star); font-size:13px; letter-spacing:1px; }
+    .review-card p { font-size:13.5px; color:#cbd5e1; }
+    .review-date { margin-top:6px; font-size:11px; color:var(--muted); }
+    .note { border:1px solid var(--border); background:var(--surface); border-radius:10px; padding:18px 20px; margin:8px 0 48px; font-size:13px; color:var(--muted); }
     .note strong { color:var(--text); }
     footer { border-top:1px solid var(--border); padding:24px 0 36px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px; font-size:12px; color:var(--muted); }
     @media(max-width:680px) { .hero { padding:48px 0 40px; } .grid { grid-template-columns:1fr; gap:18px; } }
@@ -39,33 +64,170 @@
     <header>
       <a class="brand" href="#">EmuDesk</a>
       <nav>
+        <a href="#reviews">Reviews</a>
         <a href="https://github.com/mrchinnu1267-collab/EmuDesk/releases" target="_blank" rel="noopener">Releases</a>
         <a href="https://github.com/mrchinnu1267-collab/EmuDesk" target="_blank" rel="noopener">GitHub</a>
       </nav>
     </header>
     <main>
       <section class="hero">
-        <div class="version">EmuDesk · Windows 10 / 11 (x64) · v0.2.3</div>
+        <div class="version">EmuDesk · Windows 10 / 11 (x64) · v0.2.4</div>
         <h1>Your Android screen, on your PC.</h1>
         <p class="lead">Connect your Android device, mirror its screen at 60–164 Hz, forward mobile audio with Sound Booster, and configure keyboard and mouse controls for supported games.</p>
         <div class="actions">
-          <a class="btn btn-primary" href="https://github.com/mrchinnu1267-collab/EmuDesk/releases/download/v0.2.3/Android.Studio.Desk.Setup.0.2.3.exe" download>Download for Windows (.exe)</a>
+          <a id="download-btn" class="btn btn-primary" href="https://github.com/mrchinnu1267-collab/EmuDesk/releases/download/v0.2.4/EmuDesk.Setup.0.2.4.exe" download>Download for Windows (.exe)</a>
         </div>
-        <p class="meta">Windows 10 / 11 (x64) installer (.exe). Review release notes before installation.</p>
+        <div class="stats-row">
+          <span>Downloads: <strong id="download-count">—</strong></span>
+          <span>Rating: <span class="star-inline">★</span> <strong id="avg-rating">—</strong> (<span id="review-count">0</span> reviews)</span>
+        </div>
+        <p class="meta">Windows 10 / 11 (x64) installer (.exe). Automatically checks for updates inside EmuDesk.</p>
       </section>
+
       <section class="grid">
         <div class="item"><h2>Android workspace</h2><p>Discover ADB devices, work with Android Virtual Devices, and manage supported device tasks.</p></div>
-        <div class="item"><h2>Screen mirroring</h2><p>View a connected Android screen using the project's documented streaming components.</p></div>
-        <div class="item"><h2>Game controls</h2><p>Configure keyboard and mouse mappings, HUD controls, and profiles for supported workflows.</p></div>
+        <div class="item"><h2>Screen mirroring</h2><p>View a connected Android screen at up to 164 Hz with Large Screen and Fullscreen modes.</p></div>
+        <div class="item"><h2>Game controls</h2><p>Configure keyboard and mouse mappings, HUD controls, Sound Booster, and profiles.</p></div>
       </section>
+
+      <section id="reviews" class="reviews-section">
+        <div class="reviews-head">
+          <h2>User Reviews</h2>
+          <span id="rating-summary">Be the first to rate EmuDesk</span>
+        </div>
+
+        <form id="review-form" class="review-form">
+          <div class="star-picker" role="radiogroup" aria-label="Rating out of 5 stars">
+            <button type="button" class="star-btn active" data-star="1" aria-label="1 star">★</button>
+            <button type="button" class="star-btn active" data-star="2" aria-label="2 stars">★</button>
+            <button type="button" class="star-btn active" data-star="3" aria-label="3 stars">★</button>
+            <button type="button" class="star-btn active" data-star="4" aria-label="4 stars">★</button>
+            <button type="button" class="star-btn active" data-star="5" aria-label="5 stars">★</button>
+            <span id="selected-stars-label" class="form-msg" style="margin-left:8px;">5 / 5 stars</span>
+          </div>
+          <input id="review-name" type="text" maxlength="40" placeholder="Your name" required />
+          <textarea id="review-comment" maxlength="400" placeholder="Share your experience with EmuDesk..." required></textarea>
+          <div class="form-foot">
+            <span id="review-msg" class="form-msg"></span>
+            <button id="review-submit" type="submit" class="btn btn-primary">Submit review</button>
+          </div>
+        </form>
+
+        <div id="review-list" class="review-list"></div>
+      </section>
+
       <section class="note">
-        <strong>Compatibility and security:</strong> Requires the Android SDK/ADB and, for applicable mirroring features, scrcpy components. Check the release notes for current prerequisites. Windows may show a publisher or SmartScreen warning if a downloaded binary is unsigned or not yet trusted. Check the file's digital signature rather than relying on website claims. Do not bypass security warnings unless you have independently verified the download and understand the risk.
+        <strong>Compatibility and security:</strong> Requires the Android SDK/ADB and scrcpy components. Windows may show a publisher or SmartScreen warning if a downloaded binary is unsigned or not yet trusted. Check the file's digital signature rather than relying on website claims.
       </section>
     </main>
     <footer>
-      <span>EmuDesk · Chinnu Technologies · v0.2.3</span>
+      <span>EmuDesk · Chinnu Technologies · v0.2.4</span>
       <a href="https://github.com/mrchinnu1267-collab/EmuDesk" target="_blank" rel="noopener">GitHub repository</a>
     </footer>
   </div>
+
+  <script>
+    const API = 'https://emudesk-api.gowthamchowdary1267.workers.dev';
+    let selectedRating = 5;
+
+    const dlCountEl = document.getElementById('download-count');
+    const avgEl = document.getElementById('avg-rating');
+    const countEl = document.getElementById('review-count');
+    const summaryEl = document.getElementById('rating-summary');
+    const listEl = document.getElementById('review-list');
+    const msgEl = document.getElementById('review-msg');
+    const starBtns = [...document.querySelectorAll('.star-btn')];
+    const starLabel = document.getElementById('selected-stars-label');
+
+    function renderStars(val) {
+      selectedRating = val;
+      starBtns.forEach(btn => btn.classList.toggle('active', Number(btn.dataset.star) <= val));
+      starLabel.textContent = `${val} / 5 stars`;
+    }
+
+    starBtns.forEach(btn => {
+      btn.addEventListener('click', () => renderStars(Number(btn.dataset.star)));
+    });
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    function applyStats(data) {
+      dlCountEl.textContent = Number(data.downloads || 0).toLocaleString();
+      const count = Number(data.reviewCount || 0);
+      const avg = Number(data.averageRating || 0);
+      countEl.textContent = String(count);
+      avgEl.textContent = count > 0 ? avg.toFixed(1) : '—';
+      summaryEl.textContent = count > 0
+        ? `${avg.toFixed(1)} out of 5 stars from ${count} review${count === 1 ? '' : 's'}`
+        : 'Be the first to rate EmuDesk';
+
+      const reviews = Array.isArray(data.reviews) ? data.reviews : [];
+      listEl.innerHTML = reviews.length
+        ? reviews.map(r => {
+            const stars = '★'.repeat(r.rating) + '☆'.repeat(5 - r.rating);
+            const date = r.created_at ? new Date(r.created_at).toLocaleDateString() : '';
+            return `
+              <article class="review-card">
+                <div class="review-top">
+                  <strong>${escapeHtml(r.name)}</strong>
+                  <span class="review-stars" aria-label="${r.rating} out of 5 stars">${stars}</span>
+                </div>
+                <p>${escapeHtml(r.comment)}</p>
+                <div class="review-date">${escapeHtml(date)}</div>
+              </article>
+            `;
+          }).join('')
+        : '';
+    }
+
+    fetch(`${API}/api/stats`)
+      .then(res => res.json())
+      .then(applyStats)
+      .catch(() => {});
+
+    document.getElementById('download-btn').addEventListener('click', () => {
+      fetch(`${API}/api/download`, { method: 'POST', keepalive: true })
+        .then(res => res.json())
+        .then(data => {
+          if (typeof data.downloads === 'number') {
+            dlCountEl.textContent = data.downloads.toLocaleString();
+          }
+        })
+        .catch(() => {});
+    });
+
+    document.getElementById('review-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const submitBtn = document.getElementById('review-submit');
+      const name = document.getElementById('review-name').value.trim();
+      const comment = document.getElementById('review-comment').value.trim();
+      if (!name || !comment) return;
+
+      submitBtn.disabled = true;
+      msgEl.textContent = 'Submitting...';
+      try {
+        const res = await fetch(`${API}/api/reviews`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, rating: selectedRating, comment })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not submit review.');
+        applyStats(data);
+        document.getElementById('review-name').value = '';
+        document.getElementById('review-comment').value = '';
+        renderStars(5);
+        msgEl.textContent = 'Thank you for your review!';
+      } catch (err) {
+        msgEl.textContent = err.message || 'Failed to submit review.';
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+  </script>
 </body>
 </html>

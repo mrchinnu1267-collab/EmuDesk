@@ -1314,6 +1314,79 @@ ipcMain.handle('desk:open-sdk-manager', async () => {
 });
 
 // ==========================================
+// INTERNET AUTO-UPDATE (GITHUB RELEASES)
+// ==========================================
+
+function compareSemver(a, b) {
+  const pa = String(a || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+  const pb = String(b || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const diff = (pa[i] || 0) - (pb[i] || 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+ipcMain.handle('desk:check-update', async () => {
+  const currentVersion = app.getVersion();
+  const res = await fetch('https://api.github.com/repos/mrchinnu1267-collab/EmuDesk/releases/latest', {
+    headers: {
+      'User-Agent': 'EmuDesk-Updater',
+      Accept: 'application/vnd.github+json'
+    }
+  });
+  if (!res.ok) {
+    throw new Error(`Update check failed (HTTP ${res.status}).`);
+  }
+  const release = await res.json();
+  const latestVersion = String(release.tag_name || '').replace(/^v/i, '');
+  const assets = Array.isArray(release.assets) ? release.assets : [];
+  const exeAsset = assets.find(a => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.exe')) || null;
+  const hasUpdate = Boolean(latestVersion && compareSemver(latestVersion, currentVersion) > 0);
+  return {
+    currentVersion,
+    latestVersion: latestVersion || currentVersion,
+    hasUpdate,
+    assetName: exeAsset?.name || '',
+    downloadUrl: exeAsset?.browser_download_url || '',
+    releaseUrl: release.html_url || 'https://github.com/mrchinnu1267-collab/EmuDesk/releases/latest'
+  };
+});
+
+ipcMain.handle('desk:install-update', async (_event, downloadUrl, assetName) => {
+  if (
+    typeof downloadUrl !== 'string' ||
+    !downloadUrl.startsWith('https://github.com/mrchinnu1267-collab/EmuDesk/releases/download/') ||
+    !downloadUrl.toLowerCase().endsWith('.exe')
+  ) {
+    throw new Error('Invalid update download URL.');
+  }
+
+  const safeName = path.basename(String(assetName || 'EmuDesk-Update.exe')).replace(/[^a-zA-Z0-9._-]/g, '_');
+  const destPath = path.join(app.getPath('downloads'), safeName);
+
+  log(`Downloading update ${safeName}...`);
+  const res = await fetch(downloadUrl, {
+    headers: { 'User-Agent': 'EmuDesk-Updater' },
+    redirect: 'follow'
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to download update (HTTP ${res.status}).`);
+  }
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (!buf.length) {
+    throw new Error('Downloaded update file is empty.');
+  }
+  fs.writeFileSync(destPath, buf);
+  log(`Update saved to ${destPath}. Launching installer...`);
+  const openError = await shell.openPath(destPath);
+  if (openError) {
+    throw new Error(`Could not launch installer: ${openError}`);
+  }
+  return { launched: true, path: destPath };
+});
+
+// ==========================================
 // APPLICATION LIFECYCLE
 // ==========================================
 
