@@ -1117,7 +1117,7 @@ function App() {
           </div>
 
           <div>
-            <strong>Studio Desk</strong>
+            <strong>EmuDesk</strong>
             <span>ANDROID CONTROL CENTER</span>
           </div>
         </div>
@@ -2458,7 +2458,7 @@ function App() {
           </section>
 
           <footer>
-            ANDROID STUDIO DESK
+            EMUDESK
 
             <span>
               Independent community project · Not affiliated with Google or BlueStacks

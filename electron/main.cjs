@@ -67,7 +67,7 @@ function findScrcpy() {
   });
 
   if (!found) {
-    throw new Error('scrcpy was not found. Install it with `winget install --exact Genymobile.scrcpy`, then restart Android Studio Desk.');
+    throw new Error('scrcpy was not found. Install it with `winget install --exact Genymobile.scrcpy`, then restart EmuDesk.');
   }
 
   return found;
@@ -102,7 +102,7 @@ function createWindow() {
     show: true,
     autoHideMenuBar: true,
     backgroundColor: '#090b10',
-    title: 'Android Studio Desk',
+    title: 'EmuDesk',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -713,7 +713,7 @@ ipcMain.handle('desk:start-scrcpy', async (_event, rawSerial, rawOptions = {}) =
     '--max-fps', String(maxFps),
     '--video-bit-rate', '16M',
     '--no-audio',
-    '--window-title', `Android Studio Desk - ${serial} (${maxFps} FPS)`
+    '--window-title', `EmuDesk - ${serial} (${maxFps} FPS)`
   ], { windowsHide: false, detached: false, stdio: 'ignore' });
 
   await new Promise((resolve, reject) => {
