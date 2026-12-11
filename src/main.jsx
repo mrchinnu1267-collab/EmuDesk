@@ -564,6 +564,13 @@ function App() {
         runtime.handleMouseUp(event);
       }
     };
+    const onWindowKeyDown = event => {
+      if (keymapStateRef.current.mode !== 'play') return;
+      const tag = event.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || event.target?.isContentEditable) return;
+      if (mirrorWrapRef.current?.contains(event.target)) return;
+      runtime.handleKeyDown(event);
+    };
     const onWindowKeyUp = event => {
       if (keymapStateRef.current.mode === 'play') {
         runtime.handleKeyUp(event);
@@ -582,6 +589,7 @@ function App() {
     document.addEventListener('pointerlockchange', onPointerLockChange);
     window.addEventListener('blur', onBlur);
     window.addEventListener('mouseup', onWindowMouseUp);
+    window.addEventListener('keydown', onWindowKeyDown);
     window.addEventListener('keyup', onWindowKeyUp);
     window.addEventListener('mousemove', onWindowMouseMove);
 
@@ -589,6 +597,7 @@ function App() {
       document.removeEventListener('pointerlockchange', onPointerLockChange);
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('mouseup', onWindowMouseUp);
+      window.removeEventListener('keydown', onWindowKeyDown);
       window.removeEventListener('keyup', onWindowKeyUp);
       window.removeEventListener('mousemove', onWindowMouseMove);
       runtime.releaseAll();

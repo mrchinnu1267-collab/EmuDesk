@@ -171,3 +171,29 @@ test('Free Look rAF interpolation preserves 100% mouse displacement smoothly acr
     globalThis.cancelAnimationFrame = prevCancel;
   }
 });
+
+test('Free Look falls back to clientX/clientY when movementX/Y is 0 and ignores pointerlockchange if lock was never acquired', () => {
+  const { runtime, calls } = createHarness();
+  const noopEvent = extra => ({ preventDefault: () => {}, ...extra });
+  const prevDoc = globalThis.document;
+  globalThis.document = { pointerLockElement: null };
+
+  try {
+    assert.equal(runtime.handleKeyDown(noopEvent({ code: 'AltLeft', altKey: true })), true);
+    // Simulate a stray pointerlockchange before lock is acquired; Free Look must stay active
+    runtime.handlePointerLockChange();
+    assert.equal(Boolean(runtime.freeLookState?.active), true);
+
+    runtime.handleMouseMove({ movementX: 0, movementY: 0, clientX: 500, clientY: 300 });
+    runtime.handleMouseMove({ movementX: 0, movementY: 0, clientX: 535, clientY: 280 });
+    assert.equal(runtime.handleKeyUp(noopEvent({ code: 'AltLeft', altKey: false })), true);
+
+    const flDown = calls.find(c => c[0] === 'down' && c[1] === 3);
+    const flUp = calls.find(c => c[0] === 'up' && c[1] === 3);
+    assert.ok(flDown && flUp);
+    assert.equal(flUp[2], flDown[2] + 35);
+    assert.equal(flUp[3], flDown[3] - 20);
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});

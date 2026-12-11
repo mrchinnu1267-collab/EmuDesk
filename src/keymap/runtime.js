@@ -325,8 +325,20 @@ export class KeymapRuntime {
     const size = this.getScreenSize();
     if (!serial || !size?.width || !size?.height) return;
 
-    const dx = event.movementX || 0;
-    const dy = event.movementY || 0;
+    let dx = event.movementX || 0;
+    let dy = event.movementY || 0;
+    if (dx === 0 && dy === 0 && this.freeLookState?.active && typeof event.clientX === 'number' && typeof event.clientY === 'number') {
+      const fl = this.freeLookState;
+      if (fl.lastClientX !== null && fl.lastClientY !== null) {
+        dx = event.clientX - fl.lastClientX;
+        dy = event.clientY - fl.lastClientY;
+      }
+      fl.lastClientX = event.clientX;
+      fl.lastClientY = event.clientY;
+    } else if (this.freeLookState?.active && typeof event.clientX === 'number' && typeof event.clientY === 'number') {
+      this.freeLookState.lastClientX = event.clientX;
+      this.freeLookState.lastClientY = event.clientY;
+    }
     if (dx === 0 && dy === 0) return;
 
     if (this.freeLookState?.active) {
@@ -352,13 +364,17 @@ export class KeymapRuntime {
   handlePointerLockChange() {
     const target = this.getPointerLockElement();
     const locked = Boolean(target && document.pointerLockElement === target);
-    if (!locked) {
+    if (locked) {
       if (this.freeLookState?.active && this.freeLookState.startedLock) {
-        this._stopFreeLook(false);
+        this.freeLookState.lockAcquired = true;
       }
-      if (this.aimState?.locked) {
-        this._disengageAim(false);
-      }
+      return;
+    }
+    if (this.freeLookState?.active && this.freeLookState.lockAcquired) {
+      this._stopFreeLook(false);
+    }
+    if (this.aimState?.locked) {
+      this._disengageAim(false);
     }
   }
 
@@ -685,6 +701,8 @@ export class KeymapRuntime {
     if (this.aimState) {
       this.aimState.pendingDx = 0;
       this.aimState.pendingDy = 0;
+      this.aimState.accumX = 0;
+      this.aimState.accumY = 0;
       if (this.aimState.fingerDown && serial && anchor) {
         const aimX = this.aimState.currentX;
         const aimY = this.aimState.currentY;
@@ -705,7 +723,10 @@ export class KeymapRuntime {
       remY: 0,
       lastTs: 0,
       rafId: 0,
-      startedLock
+      lastClientX: null,
+      lastClientY: null,
+      startedLock,
+      lockAcquired: false
     };
     if (anchor && serial) {
       this._send(() => this.api.keymapTouchDown(serial, anchor.x, anchor.y, legacy, 3, anchor.width, anchor.height));
