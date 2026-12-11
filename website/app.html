@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#090b10" />
+  <title>EmuDesk Web — Android Workspace, Controls &amp; Sound Booster</title>
+  <link rel="stylesheet" href="./app.css" />
+</head>
+<body>
+  <!-- LOGIN / REGISTER / FORGOT PASSWORD -->
+  <section id="login-view" class="login-shell">
+    <div class="login-card">
+      <div class="brand-row">
+        <div class="brand-mark">ED</div>
+        <div>
+          <strong>EmuDesk Web</strong>
+          <span>BROWSER WORKSPACE · ZERO INSTALL</span>
+        </div>
+      </div>
+
+      <div id="auth-tabs" class="tabs">
+        <button id="tab-login" type="button" class="tab-btn active">Sign in</button>
+        <button id="tab-register" type="button" class="tab-btn">Create account</button>
+      </div>
+
+      <!-- SIGN IN -->
+      <div id="panel-login">
+        <h1>Sign in</h1>
+        <p class="subtitle">Sign in with your registered email and password to load your saved local settings.</p>
+        <form id="login-form" class="form-stack">
+          <label class="field">
+            <span>Email address</span>
+            <input id="login-email" class="input" type="email" placeholder="you@example.com" required />
+          </label>
+          <label class="field">
+            <span>Password</span>
+            <input id="login-password" class="input" type="password" placeholder="Enter your password" required />
+          </label>
+          <div style="display:flex; justify-content:flex-end;">
+            <button id="open-forgot" type="button" class="link-btn">Forgot password?</button>
+          </div>
+          <div id="login-error" class="alert alert-error hidden"></div>
+          <button type="submit" class="btn btn-primary" style="width:100%;">Sign in</button>
+        </form>
+      </div>
+
+      <!-- CREATE ACCOUNT -->
+      <div id="panel-register" class="hidden">
+        <h1>Create account</h1>
+        <p class="subtitle">Register one local account per email to save your HUD controls and audio preferences in this browser.</p>
+        <form id="register-form" class="form-stack">
+          <label class="field">
+            <span>Email address</span>
+            <input id="reg-email" class="input" type="email" placeholder="you@example.com" required />
+          </label>
+          <label class="field">
+            <span>Display name (optional)</span>
+            <input id="reg-name" class="input" type="text" maxlength="60" placeholder="Player name" />
+          </label>
+          <label class="field">
+            <span>Password</span>
+            <input id="reg-password" class="input" type="password" placeholder="At least 6 characters" required />
+          </label>
+          <label class="field">
+            <span>Confirm password</span>
+            <input id="reg-confirm" class="input" type="password" placeholder="Re-enter password" required />
+          </label>
+          <div id="reg-error" class="alert alert-error hidden"></div>
+          <button type="submit" class="btn btn-primary" style="width:100%;">Create account</button>
+        </form>
+      </div>
+
+      <!-- FORGOT PASSWORD VIA OTP -->
+      <div id="panel-forgot" class="hidden">
+        <button id="back-to-login" type="button" class="link-btn" style="margin-bottom:12px;">← Back to sign in</button>
+        <h1>Reset password via OTP</h1>
+        <p class="subtitle">Create a new password using a 6-digit OTP without deleting your saved data.</p>
+        <form id="otp-request-form" class="form-stack">
+          <label class="field">
+            <span>Registered email</span>
+            <input id="forgot-email" class="input" type="email" placeholder="you@example.com" required />
+          </label>
+          <div id="forgot-error" class="alert alert-error hidden"></div>
+          <button type="submit" class="btn btn-primary" style="width:100%;">Send OTP</button>
+        </form>
+
+        <form id="otp-reset-form" class="form-stack hidden">
+          <div id="otp-banner" class="alert alert-info"></div>
+          <label class="field">
+            <span>6-digit OTP</span>
+            <input id="forgot-otp" class="input" type="text" inputmode="numeric" maxlength="6" placeholder="123456" required />
+          </label>
+          <label class="field">
+            <span>New password</span>
+            <input id="forgot-new-pass" class="input" type="password" placeholder="At least 6 characters" required />
+          </label>
+          <label class="field">
+            <span>Confirm new password</span>
+            <input id="forgot-confirm-pass" class="input" type="password" placeholder="Re-enter new password" required />
+          </label>
+          <div id="reset-error" class="alert alert-error hidden"></div>
+          <button type="submit" class="btn btn-primary" style="width:100%;">Set new password &amp; sign in</button>
+        </form>
+      </div>
+
+      <div style="margin-top:16px; text-align:center;">
+        <button id="skip-login" type="button" class="link-btn">Continue without account</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- MAIN WORKSPACE -->
+  <div id="workspace-view" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="brand-row" style="margin-bottom:14px;">
+        <div class="brand-mark">ED</div>
+        <div>
+          <strong>EmuDesk Web</strong>
+          <span>CHROME / EDGE WORKSPACE</span>
+        </div>
+      </div>
+
+      <div class="nav-label">WORKSPACE</div>
+      <button class="nav-btn active" data-section="sec-device">Device &amp; Screen</button>
+      <button class="nav-btn" data-section="sec-controls">Game Controls</button>
+      <button class="nav-btn" data-section="sec-audio">Sound Booster</button>
+      <button class="nav-btn" data-section="sec-shell">ADB Shell</button>
+
+      <div class="sidebar-footer">
+        <a class="btn" href="./index.html" style="width:100%;">← Website Home</a>
+        <div class="profile-box">
+          <div id="profile-avatar" class="avatar">ED</div>
+          <div class="profile-meta">
+            <strong id="profile-name">Guest</strong>
+            <span id="profile-email">Not signed in</span>
+          </div>
+          <button id="logout-btn" type="button" class="link-btn" title="Sign out / Switch account">Sign out</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h2>Your Android screen, in your browser.</h2>
+          <p style="font-size:12px; color:var(--muted);">Connect via WebUSB (Chrome/Edge), capture &amp; tap your screen, manage game keymaps, and boost audio up to 400%.</p>
+        </div>
+        <div class="row">
+          <span id="usb-status-pill" class="pill">No USB device</span>
+          <button id="connect-usb-btn" type="button" class="btn btn-primary">Connect Android (USB)</button>
+          <button id="disconnect-usb-btn" type="button" class="btn hidden">Disconnect</button>
+        </div>
+      </header>
+
+      <!-- DEVICE & SCREEN -->
+      <section id="sec-device" class="section-view">
+        <div class="card-grid">
+          <div class="card">
+            <h3>WebUSB Connection</h3>
+            <p class="desc">Enable <strong>USB debugging</strong> on your phone and connect via USB. If desktop ADB is running on Windows, run <code>adb kill-server</code> first so Chrome can claim the USB port.</p>
+            <div class="kv-list">
+              <div class="kv-item"><span>Device</span><strong id="dev-name">—</strong></div>
+              <div class="kv-item"><span>Model / Android</span><strong id="dev-model">—</strong></div>
+              <div class="kv-item"><span>Resolution</span><strong id="dev-res">—</strong></div>
+              <div class="kv-item"><span>Battery</span><strong id="dev-battery">—</strong></div>
+            </div>
+            <div id="usb-error" class="alert alert-error hidden" style="margin-top:12px;"></div>
+          </div>
+
+          <div class="card">
+            <h3>Quick Device Actions</h3>
+            <p class="desc">Send Android navigation keys or capture a live PNG frame over WebUSB ADB.</p>
+            <div class="row" style="margin-bottom:10px;">
+              <button id="btn-screencap" type="button" class="btn btn-primary" disabled>Capture Screen</button>
+              <button id="btn-auto-cap" type="button" class="btn" disabled>Auto Refresh: Off</button>
+            </div>
+            <div class="row">
+              <button type="button" class="btn key-btn" data-key="4" disabled>Back</button>
+              <button type="button" class="btn key-btn" data-key="3" disabled>Home</button>
+              <button type="button" class="btn key-btn" data-key="187" disabled>Recents</button>
+              <button type="button" class="btn key-btn" data-key="24" disabled>Vol +</button>
+              <button type="button" class="btn key-btn" data-key="25" disabled>Vol -</button>
+              <button type="button" class="btn key-btn" data-key="26" disabled>Power</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Interactive Screen Preview</h3>
+          <p class="desc">Capture a frame and click anywhere on the image to send a real touch tap to your connected Android phone.</p>
+          <div id="screen-preview" class="screen-preview">
+            Connect your Android phone via USB and click <strong>Capture Screen</strong>.
+          </div>
+        </div>
+      </section>
+
+      <!-- GAME CONTROLS & KEYMAP STUDIO -->
+      <section id="sec-controls" class="section-view hidden">
+        <div class="card-grid">
+          <div class="card">
+            <h3>HUD Preferences (Saved Locally)</h3>
+            <p class="desc">These settings are saved under your signed-in email in this browser.</p>
+            <div class="slider-row">
+              <label><span>HUD Opacity</span><strong id="hud-opacity-val">85%</strong></label>
+              <input id="hud-opacity" type="range" min="0" max="100" value="85" />
+            </div>
+            <div class="slider-row">
+              <label><span>HUD Size</span><strong id="hud-scale-val">100%</strong></label>
+              <input id="hud-scale" type="range" min="60" max="150" value="100" />
+            </div>
+            <div class="row">
+              <button id="export-profile-btn" type="button" class="btn">Export JSON</button>
+              <label class="btn" style="cursor:pointer;">
+                Import JSON
+                <input id="import-profile-input" type="file" accept=".json" class="hidden" />
+              </label>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Keymap Profile</h3>
+            <p class="desc">Select a preset or add custom controls compatible with EmuDesk Desktop.</p>
+            <div class="row" style="margin-bottom:12px;">
+              <select id="profile-select" class="input" style="flex:1;"></select>
+              <button id="add-tap-btn" type="button" class="btn btn-primary">+ Tap Key</button>
+            </div>
+            <div id="controls-list" class="controls-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SOUND BOOSTER -->
+      <section id="sec-audio" class="section-view hidden">
+        <div class="card" style="max-width:560px;">
+          <h3>Sound Booster (Up to 400%)</h3>
+          <p class="desc">Boost browser/tab or line-in audio up to 400% using Web Audio API <code>GainNode</code>.</p>
+          <div class="row" style="margin-bottom:16px;">
+            <button id="audio-capture-btn" type="button" class="btn btn-primary">Select Audio Source (Tab / Mic)</button>
+            <button id="audio-mute-btn" type="button" class="btn">Mute: Off</button>
+          </div>
+          <div class="slider-row">
+            <label><span>Sound Booster Gain</span><strong id="audio-boost-val">150%</strong></label>
+            <input id="audio-boost" type="range" min="100" max="400" step="10" value="150" />
+          </div>
+          <div id="audio-status" class="kv-item"><span>Audio Engine</span><strong>Idle</strong></div>
+        </div>
+      </section>
+
+      <!-- ADB SHELL -->
+      <section id="sec-shell" class="section-view hidden">
+        <div class="card">
+          <h3>ADB Shell</h3>
+          <p class="desc">Run read-only or input ADB shell commands directly on your WebUSB-connected Android device.</p>
+          <form id="shell-form" class="row">
+            <input id="shell-input" class="input" type="text" placeholder="e.g. getprop ro.product.model" style="flex:1;" />
+            <button id="shell-run-btn" type="submit" class="btn btn-primary" disabled>Run</button>
+          </form>
+          <pre id="shell-output" class="console">Connect an Android device to run ADB shell commands.</pre>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
