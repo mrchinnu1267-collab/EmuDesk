@@ -112,6 +112,24 @@ contextBridge.exposeInMainWorld('androidDesk', {
   installUpdate: (downloadUrl, assetName) =>
     ipcRenderer.invoke('desk:install-update', downloadUrl, assetName),
 
+  // LOCAL USER ACCOUNTS
+  userGetState: () =>
+    ipcRenderer.invoke('desk:user-get-state'),
+  userRegister: (email, password, name) =>
+    ipcRenderer.invoke('desk:user-register', email, password, name),
+  userLogin: (email, password) =>
+    ipcRenderer.invoke('desk:user-login', email, password),
+  userRequestOtp: email =>
+    ipcRenderer.invoke('desk:user-request-otp', email),
+  userResetPassword: (email, otp, newPassword) =>
+    ipcRenderer.invoke('desk:user-reset-password', email, otp, newPassword),
+  userSaveData: (email, partialData) =>
+    ipcRenderer.invoke('desk:user-save-data', email, partialData),
+  userLogout: () =>
+    ipcRenderer.invoke('desk:user-logout'),
+  userRemove: email =>
+    ipcRenderer.invoke('desk:user-remove', email),
+
   // GAME CONTROLS & KEYMAPPING
   keymapListProfiles: () =>
     ipcRenderer.invoke('desk:keymap-list-profiles'),

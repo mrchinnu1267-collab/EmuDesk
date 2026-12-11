@@ -4,10 +4,11 @@ import { createRoot } from 'react-dom/client';
 import {
   Activity, AlertCircle, AppWindow, ArrowDownToLine, ChevronRight,
   CircleHelp, Cpu, Download, FolderOpen, Gamepad2, HardDrive,
-  Layers3, Maximize2, Minimize2, Monitor, Play, Plus, RefreshCw, Search, Settings2,
+  Layers3, LogOut, Maximize2, Minimize2, Monitor, Play, Plus, RefreshCw, Search, Settings2,
   Smartphone, Square, Terminal, Volume2, VolumeX, Wifi, X
 } from 'lucide-react';
 import './styles.css';
+import LoginPage from './components/LoginPage.jsx';
 import MirrorKeymapOverlay from './components/MirrorKeymapOverlay.jsx';
 import GameControlsPanel from './components/GameControlsPanel.jsx';
 import PerformancePanel from './components/PerformancePanel.jsx';
@@ -105,6 +106,13 @@ function App() {
   const [updateInfo, setUpdateInfo] = useState(null);
   const [updatingApp, setUpdatingApp] = useState(false);
 
+  // LOCAL EMAIL ACCOUNT
+  const [userState, setUserState] = useState({ activeUser: null, accounts: [] });
+  const [authLoaded, setAuthLoaded] = useState(false);
+  const [showLogin, setShowLogin] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState('');
+
   const inFlight = useRef(false);
   const mirrorPanelRef = useRef(null);
   const audioEngineRef = useRef(null);
@@ -142,6 +150,256 @@ function App() {
   useEffect(() => {
     handleCheckUpdate(true);
   }, [handleCheckUpdate]);
+
+  const applyUserPreferences = useCallback(user => {
+    const data = user?.data;
+    if (!data || typeof data !== 'object') return;
+    if (Number.isFinite(Number(data.hudOpacity))) {
+      setOverlayOpacity(Math.min(1, Math.max(0, Number(data.hudOpacity))));
+    }
+    if (Number.isFinite(Number(data.hudScale))) {
+      setHudScale(Math.min(1.5, Math.max(0.6, Number(data.hudScale))));
+    }
+    if (typeof data.audioMuted === 'boolean') {
+      setAudioMuted(data.audioMuted);
+    }
+    if (Number.isFinite(Number(data.audioBoost))) {
+      setAudioBoost(Math.min(4, Math.max(1, Number(data.audioBoost))));
+    }
+    if (typeof data.activeProfileId === 'string' && data.activeProfileId) {
+      setActiveProfileId(data.activeProfileId);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const loadUser = async () => {
+      try {
+        if (window.androidDesk?.userGetState) {
+          const state = await window.androidDesk.userGetState();
+          if (!active) return;
+          setUserState(state || { activeUser: null, accounts: [] });
+          if (state?.activeUser) {
+            applyUserPreferences(state.activeUser);
+            setShowLogin(false);
+          } else {
+            setShowLogin(true);
+          }
+        } else {
+          const raw = localStorage.getItem('desk.localUsers');
+          const parsed = raw ? JSON.parse(raw) : { activeUser: null, accounts: [] };
+          if (!active) return;
+          setUserState(parsed);
+          if (parsed?.activeUser) {
+            applyUserPreferences(parsed.activeUser);
+            setShowLogin(false);
+          } else {
+            setShowLogin(true);
+          }
+        }
+      } catch {
+        if (active) setShowLogin(true);
+      } finally {
+        if (active) setAuthLoaded(true);
+      }
+    };
+    loadUser();
+    return () => { active = false; };
+  }, [applyUserPreferences]);
+
+  const handleUserRegister = useCallback(async (email, password, name) => {
+    setAuthBusy(true);
+    setAuthError('');
+    try {
+      let nextState;
+      if (window.androidDesk?.userRegister) {
+        nextState = await window.androidDesk.userRegister(email, password, name);
+      } else {
+        const normalized = String(email || '').trim().toLowerCase();
+        if (userState.accounts.some(a => a.email === normalized)) {
+          throw new Error('An account with this email already exists. Please sign in.');
+        }
+        const now = new Date().toISOString();
+        const account = {
+          email: normalized,
+          name: name || normalized.split('@')[0],
+          password,
+          createdAt: now,
+          lastLoginAt: now,
+          data: {}
+        };
+        const accounts = [account, ...userState.accounts];
+        nextState = { activeUser: account, accounts };
+        localStorage.setItem('desk.localUsers', JSON.stringify(nextState));
+      }
+      setUserState(nextState);
+      if (nextState?.activeUser) {
+        applyUserPreferences(nextState.activeUser);
+      }
+      setShowLogin(false);
+    } catch (error) {
+      setAuthError(error?.message || 'Could not create account.');
+    } finally {
+      setAuthBusy(false);
+    }
+  }, [applyUserPreferences, userState.accounts]);
+
+  const handleUserLogin = useCallback(async (email, password) => {
+    setAuthBusy(true);
+    setAuthError('');
+    try {
+      let nextState;
+      if (window.androidDesk?.userLogin) {
+        nextState = await window.androidDesk.userLogin(email, password);
+      } else {
+        const normalized = String(email || '').trim().toLowerCase();
+        const existing = userState.accounts.find(a => a.email === normalized);
+        if (!existing) {
+          throw new Error('No account found for this email. Please create an account first.');
+        }
+        if (existing.password !== password) {
+          throw new Error('Incorrect email or password.');
+        }
+        const updated = { ...existing, lastLoginAt: new Date().toISOString() };
+        const accounts = [updated, ...userState.accounts.filter(a => a.email !== normalized)];
+        nextState = { activeUser: updated, accounts };
+        localStorage.setItem('desk.localUsers', JSON.stringify(nextState));
+      }
+      setUserState(nextState);
+      if (nextState?.activeUser) {
+        applyUserPreferences(nextState.activeUser);
+      }
+      setShowLogin(false);
+    } catch (error) {
+      setAuthError(error?.message || 'Could not sign in.');
+    } finally {
+      setAuthBusy(false);
+    }
+  }, [applyUserPreferences, userState.accounts]);
+
+  const handleRequestOtp = useCallback(async email => {
+    setAuthBusy(true);
+    setAuthError('');
+    try {
+      if (window.androidDesk?.userRequestOtp) {
+        return await window.androidDesk.userRequestOtp(email);
+      }
+      const normalized = String(email || '').trim().toLowerCase();
+      const existing = userState.accounts.find(a => a.email === normalized);
+      if (!existing) {
+        throw new Error('No account found for this email.');
+      }
+      const otp = String(Math.floor(100000 + Math.random() * 900000));
+      const accounts = userState.accounts.map(a =>
+        a.email === normalized ? { ...a, resetOtp: otp, resetOtpExpiresAt: Date.now() + 600000 } : a
+      );
+      const nextState = { activeUser: userState.activeUser, accounts };
+      localStorage.setItem('desk.localUsers', JSON.stringify(nextState));
+      setUserState(nextState);
+      return { email: normalized, otp };
+    } catch (error) {
+      setAuthError(error?.message || 'Could not generate OTP.');
+      return null;
+    } finally {
+      setAuthBusy(false);
+    }
+  }, [userState.accounts, userState.activeUser]);
+
+  const handleResetPassword = useCallback(async (email, otp, newPassword) => {
+    setAuthBusy(true);
+    setAuthError('');
+    try {
+      let nextState;
+      if (window.androidDesk?.userResetPassword) {
+        nextState = await window.androidDesk.userResetPassword(email, otp, newPassword);
+      } else {
+        const normalized = String(email || '').trim().toLowerCase();
+        const existing = userState.accounts.find(a => a.email === normalized);
+        if (!existing) throw new Error('No account found for this email.');
+        if (existing.resetOtp !== String(otp || '').trim()) throw new Error('Invalid OTP code.');
+        const updated = {
+          ...existing,
+          password: newPassword,
+          resetOtp: undefined,
+          resetOtpExpiresAt: undefined,
+          lastLoginAt: new Date().toISOString()
+        };
+        const accounts = [updated, ...userState.accounts.filter(a => a.email !== normalized)];
+        nextState = { activeUser: updated, accounts };
+        localStorage.setItem('desk.localUsers', JSON.stringify(nextState));
+      }
+      setUserState(nextState);
+      if (nextState?.activeUser) {
+        applyUserPreferences(nextState.activeUser);
+      }
+      setShowLogin(false);
+    } catch (error) {
+      setAuthError(error?.message || 'Could not reset password.');
+    } finally {
+      setAuthBusy(false);
+    }
+  }, [applyUserPreferences, userState.accounts]);
+
+  const handleUserLogout = useCallback(async () => {
+    setAuthBusy(true);
+    try {
+      if (window.androidDesk?.userLogout) {
+        const nextState = await window.androidDesk.userLogout();
+        setUserState(nextState);
+      } else {
+        const nextState = { activeUser: null, accounts: userState.accounts };
+        localStorage.setItem('desk.localUsers', JSON.stringify(nextState));
+        setUserState(nextState);
+      }
+      setShowLogin(true);
+    } finally {
+      setAuthBusy(false);
+    }
+  }, [userState.accounts]);
+
+  const handleRemoveAccount = useCallback(async email => {
+    setAuthBusy(true);
+    try {
+      if (window.androidDesk?.userRemove) {
+        const nextState = await window.androidDesk.userRemove(email);
+        setUserState(nextState);
+      } else {
+        const accounts = userState.accounts.filter(a => a.email !== email);
+        const activeUser = userState.activeUser?.email === email ? null : userState.activeUser;
+        const nextState = { activeUser, accounts };
+        localStorage.setItem('desk.localUsers', JSON.stringify(nextState));
+        setUserState(nextState);
+      }
+    } finally {
+      setAuthBusy(false);
+    }
+  }, [userState.accounts, userState.activeUser]);
+
+  useEffect(() => {
+    const email = userState.activeUser?.email;
+    if (!email) return;
+    const payload = {
+      hudOpacity: overlayOpacity,
+      hudScale,
+      audioMuted,
+      audioBoost,
+      activeProfileId
+    };
+    const timer = setTimeout(() => {
+      if (window.androidDesk?.userSaveData) {
+        window.androidDesk.userSaveData(email, payload).catch(() => {});
+      } else {
+        try {
+          const accounts = userState.accounts.map(a =>
+            a.email === email ? { ...a, data: { ...(a.data || {}), ...payload } } : a
+          );
+          const activeUser = { ...userState.activeUser, data: { ...(userState.activeUser.data || {}), ...payload } };
+          localStorage.setItem('desk.localUsers', JSON.stringify({ activeUser, accounts }));
+        } catch { /* ignore */ }
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [userState.activeUser?.email, overlayOpacity, hudScale, audioMuted, audioBoost, activeProfileId]);
 
   useEffect(() => {
     try { localStorage.setItem('desk.audioMuted', String(audioMuted)); } catch { /* ignore */ }
@@ -1137,6 +1395,22 @@ function App() {
   // UI
   // ==========================================
 
+  if (authLoaded && showLogin) {
+    return (
+      <LoginPage
+        accounts={userState.accounts}
+        onLogin={handleUserLogin}
+        onRegister={handleUserRegister}
+        onRequestOtp={handleRequestOtp}
+        onResetPassword={handleResetPassword}
+        onRemoveAccount={handleRemoveAccount}
+        onSkip={() => setShowLogin(false)}
+        busy={authBusy}
+        error={authError}
+      />
+    );
+  }
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -1255,15 +1529,42 @@ function App() {
             </a>
           </div>
 
-          <div className="profile">
-            <div className="avatar">ED</div>
-
-            <div>
-              <strong>Local workspace</strong>
-              <span>Windows desktop</span>
+          <div
+            className="profile"
+            onClick={() => setShowLogin(true)}
+            title={userState.activeUser ? `Signed in as ${userState.activeUser.email}` : 'Sign in with email'}
+            style={{ cursor: 'pointer' }}
+          >
+            <div className="avatar">
+              {userState.activeUser
+                ? (userState.activeUser.name || userState.activeUser.email).slice(0, 2).toUpperCase()
+                : 'ED'}
             </div>
 
-            <Settings2 size={17} />
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <strong style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>
+                {userState.activeUser ? userState.activeUser.name : 'Guest workspace'}
+              </strong>
+              <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>
+                {userState.activeUser ? userState.activeUser.email : 'Sign in with email'}
+              </span>
+            </div>
+
+            {userState.activeUser ? (
+              <button
+                type="button"
+                className="profile-logout-btn"
+                title="Sign out"
+                onClick={e => {
+                  e.stopPropagation();
+                  handleUserLogout();
+                }}
+              >
+                <LogOut size={15} />
+              </button>
+            ) : (
+              <Settings2 size={17} />
+            )}
           </div>
         </div>
       </aside>

@@ -17,6 +17,7 @@ const {
   AdbTouchSessionManager
 } = require('./keymap-engine.cjs');
 const { ScrcpyStreamManager } = require('./scrcpy-stream.cjs');
+const { LocalUserStore } = require('./userStore.cjs');
 const {
   EMULATOR_PROFILES,
   getEmulatorProfileArgs,
@@ -32,6 +33,7 @@ let win;
 let sdkPath;
 let tools;
 let keymapStore;
+let userStore;
 
 const emulatorProcesses = new Map();
 const scrcpyProcesses = new Map();
@@ -43,6 +45,13 @@ function getKeymapStore() {
     keymapStore = new KeymapStore(path.join(app.getPath('userData'), 'keymap-profiles.json'));
   }
   return keymapStore;
+}
+
+function getUserStore() {
+  if (!userStore) {
+    userStore = new LocalUserStore(path.join(app.getPath('userData'), 'users.json'));
+  }
+  return userStore;
 }
 
 function findScrcpy() {
@@ -1384,6 +1393,42 @@ ipcMain.handle('desk:install-update', async (_event, downloadUrl, assetName) => 
     throw new Error(`Could not launch installer: ${openError}`);
   }
   return { launched: true, path: destPath };
+});
+
+// ==========================================
+// LOCAL USER ACCOUNTS & DATA STORAGE
+// ==========================================
+
+ipcMain.handle('desk:user-get-state', async () => {
+  return getUserStore().getState();
+});
+
+ipcMain.handle('desk:user-register', async (_event, email, password, name) => {
+  return getUserStore().register(email, password, name);
+});
+
+ipcMain.handle('desk:user-login', async (_event, email, password) => {
+  return getUserStore().login(email, password);
+});
+
+ipcMain.handle('desk:user-request-otp', async (_event, email) => {
+  return getUserStore().requestPasswordOtp(email);
+});
+
+ipcMain.handle('desk:user-reset-password', async (_event, email, otp, newPassword) => {
+  return getUserStore().resetPasswordWithOtp(email, otp, newPassword);
+});
+
+ipcMain.handle('desk:user-save-data', async (_event, email, partialData) => {
+  return getUserStore().saveUserData(email, partialData);
+});
+
+ipcMain.handle('desk:user-logout', async () => {
+  return getUserStore().logout();
+});
+
+ipcMain.handle('desk:user-remove', async (_event, email) => {
+  return getUserStore().removeAccount(email);
 });
 
 // ==========================================
