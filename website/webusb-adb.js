@@ -111,9 +111,11 @@ export class WebUsbAdbClient {
     this.interfaceNumber = -1;
     this.epIn = -1;
     this.epOut = -1;
+    this._rxQueue = new Uint8Array(0);
     this.nextStreamId = 1;
     this.connected = false;
     this.deviceBanner = '';
+    this._rxQueue = new Uint8Array(0);
     this._lock = Promise.resolve();
   }
 
@@ -215,6 +217,7 @@ export class WebUsbAdbClient {
     this.interfaceNumber = -1;
     this.epIn = -1;
     this.epOut = -1;
+    this._rxQueue = new Uint8Array(0);
   }
 
   async _send(command, arg0, arg1, data = new Uint8Array(0)) {
@@ -227,18 +230,21 @@ export class WebUsbAdbClient {
   }
 
   async _readExact(length) {
-    const out = new Uint8Array(length);
-    let offset = 0;
-    while (offset < length) {
-      const res = await this.device.transferIn(this.epIn, Math.max(64, length - offset));
+    while (this._rxQueue.length < length) {
+      const res = await this.device.transferIn(this.epIn, Math.max(512, length - this._rxQueue.length));
       if (res.status !== 'ok' || !res.data) {
         throw new Error(`USB transfer failed (${res.status}).`);
       }
       const chunk = new Uint8Array(res.data.buffer, res.data.byteOffset, res.data.byteLength);
-      const take = Math.min(chunk.length, length - offset);
-      out.set(chunk.subarray(0, take), offset);
-      offset += take;
+      if (chunk.length > 0) {
+        const merged = new Uint8Array(this._rxQueue.length + chunk.length);
+        merged.set(this._rxQueue, 0);
+        merged.set(chunk, this._rxQueue.length);
+        this._rxQueue = merged;
+      }
     }
+    const out = this._rxQueue.slice(0, length);
+    this._rxQueue = this._rxQueue.slice(length);
     return out;
   }
 
