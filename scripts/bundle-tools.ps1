@@ -13,8 +13,10 @@ try {
   if (-not (Test-Path (Join-Path $platformToolsDir "adb.exe"))) {
     Write-Host "Downloading Android SDK Platform Tools..."
     $ptZip = Join-Path $tmpDir "platform-tools.zip"
-    curl.exe -fL -o $ptZip "https://dl.google.com/android/repository/platform-tools-latest-windows.zip"
-    if ($LASTEXITCODE -ne 0) { throw "Failed to download Android platform-tools." }
+    curl.exe -fsSL -o $ptZip "https://dl.google.com/android/repository/platform-tools-latest-windows.zip"
+    if ($LASTEXITCODE -ne 0) {
+      Invoke-WebRequest -Uri "https://dl.google.com/android/repository/platform-tools-latest-windows.zip" -OutFile $ptZip -UseBasicParsing
+    }
 
     New-Item -ItemType Directory -Force -Path $sdkDir | Out-Null
     Expand-Archive -Path $ptZip -DestinationPath $sdkDir -Force
@@ -29,8 +31,10 @@ try {
     $scrcpyVersion = "v3.1"
     $scrcpyZip = Join-Path $tmpDir "scrcpy.zip"
     $scrcpyUrl = "https://github.com/Genymobile/scrcpy/releases/download/$scrcpyVersion/scrcpy-win64-$scrcpyVersion.zip"
-    curl.exe -fL -o $scrcpyZip $scrcpyUrl
-    if ($LASTEXITCODE -ne 0) { throw "Failed to download scrcpy $scrcpyVersion." }
+    curl.exe -fsSL -o $scrcpyZip $scrcpyUrl
+    if ($LASTEXITCODE -ne 0) {
+      Invoke-WebRequest -Uri $scrcpyUrl -OutFile $scrcpyZip -UseBasicParsing
+    }
 
     $extractDir = Join-Path $tmpDir "scrcpy-extract"
     Expand-Archive -Path $scrcpyZip -DestinationPath $extractDir -Force
