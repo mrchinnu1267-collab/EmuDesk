@@ -1350,14 +1350,16 @@ ipcMain.handle('desk:check-update', async () => {
   const release = await res.json();
   const latestVersion = String(release.tag_name || '').replace(/^v/i, '');
   const assets = Array.isArray(release.assets) ? release.assets : [];
+  const exeAsset = assets.find(a => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.exe')) || null;
   const appxAsset = assets.find(a => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.appx')) || null;
+  const chosenAsset = exeAsset || appxAsset;
   const hasUpdate = Boolean(latestVersion && compareSemver(latestVersion, currentVersion) > 0);
   return {
     currentVersion,
     latestVersion: latestVersion || currentVersion,
     hasUpdate,
-    assetName: appxAsset?.name || '',
-    downloadUrl: appxAsset?.browser_download_url || '',
+    assetName: chosenAsset?.name || '',
+    downloadUrl: chosenAsset?.browser_download_url || '',
     releaseUrl: release.html_url || 'https://github.com/mrchinnu1267-collab/EmuDesk/releases/latest'
   };
 });
@@ -1366,12 +1368,12 @@ ipcMain.handle('desk:install-update', async (_event, downloadUrl, assetName) => 
   if (
     typeof downloadUrl !== 'string' ||
     !downloadUrl.startsWith('https://github.com/mrchinnu1267-collab/EmuDesk/releases/download/') ||
-    !downloadUrl.toLowerCase().endsWith('.appx')
+    (!downloadUrl.toLowerCase().endsWith('.exe') && !downloadUrl.toLowerCase().endsWith('.appx'))
   ) {
     throw new Error('Invalid update download URL.');
   }
 
-  const safeName = path.basename(String(assetName || 'EmuDesk-Update.appx')).replace(/[^a-zA-Z0-9._-]/g, '_');
+  const safeName = path.basename(String(assetName || 'EmuDesk-Update.exe')).replace(/[^a-zA-Z0-9._-]/g, '_');
   const destPath = path.join(app.getPath('downloads'), safeName);
 
   log(`Downloading update ${safeName}...`);
