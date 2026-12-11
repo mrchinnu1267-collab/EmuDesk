@@ -1,4 +1,4 @@
-param(
+﻿param(
   [string]$Version = ""
 )
 
@@ -25,7 +25,7 @@ $tag = "v$newVersion"
 $html = Get-Content "website\index.html" -Raw
 $html = $html -replace 'EmuDesk · Windows 10 / 11 \(x64\) · v[0-9]+\.[0-9]+\.[0-9]+', "EmuDesk · Windows 10 / 11 (x64) · $tag"
 $html = $html -replace 'EmuDesk · Chinnu Technologies · v[0-9]+\.[0-9]+\.[0-9]+', "EmuDesk · Chinnu Technologies · $tag"
-$html = $html -replace 'releases/download/v[0-9]+\.[0-9]+\.[0-9]+/[^"]+\.exe', "releases/download/$tag/EmuDesk.Setup.$newVersion.exe"
+$html = $html -replace 'releases/download/v[0-9]+\.[0-9]+\.[0-9]+/[^"]+\.(exe|appx)', "releases/download/$tag/EmuDesk.$newVersion.appx"
 Set-Content "website\index.html" $html -Encoding UTF8
 
 git add package.json website\index.html
