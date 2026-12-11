@@ -4,11 +4,13 @@ const os = require('node:os');
 const { spawn } = require('node:child_process');
 
 function unique(values) { return [...new Set(values.filter(Boolean).map(v => path.resolve(v)))]; }
-function sdkCandidates(env = process.env, platform = process.platform, home = os.homedir()) {
+function sdkCandidates(env = process.env, platform = process.platform, home = os.homedir(), resourcesPath = process.resourcesPath) {
   const candidates = [env.ANDROID_SDK_ROOT, env.ANDROID_HOME];
   if (platform === 'win32') candidates.push(path.join(env.LOCALAPPDATA || path.join(home, 'AppData', 'Local'), 'Android', 'Sdk'));
   if (platform === 'darwin') candidates.push(path.join(home, 'Library', 'Android', 'sdk'));
   candidates.push(path.join(home, 'Android', 'Sdk'));
+  if (resourcesPath) candidates.push(path.join(resourcesPath, 'tools', 'android-sdk'));
+  candidates.push(path.join(__dirname, '..', 'resources', 'android-sdk'));
   return unique(candidates);
 }
 function findSdk(env = process.env, platform = process.platform, home = os.homedir(), exists = fs.existsSync) {

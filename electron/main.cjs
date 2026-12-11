@@ -58,6 +58,11 @@ function findScrcpy() {
   const candidates = [];
   const executable = process.platform === 'win32' ? 'scrcpy.exe' : 'scrcpy';
 
+  if (process.resourcesPath) {
+    candidates.push(path.join(process.resourcesPath, 'tools', 'scrcpy', executable));
+  }
+  candidates.push(path.join(__dirname, '..', 'resources', 'scrcpy', executable));
+
   for (const folder of (process.env.PATH || '').split(path.delimiter)) {
     if (folder) candidates.push(path.join(folder, executable));
   }
@@ -76,7 +81,7 @@ function findScrcpy() {
   });
 
   if (!found) {
-    throw new Error('scrcpy was not found. Install it with `winget install --exact Genymobile.scrcpy`, then restart EmuDesk.');
+    throw new Error('scrcpy was not found. Re-run `npm run bundle:tools` or install scrcpy, then restart EmuDesk.');
   }
 
   return found;

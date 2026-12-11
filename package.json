@@ -13,6 +13,7 @@
     "pack:dir": "npm run build && electron-builder --dir",
     "dist:win": "npm run build && electron-builder --win nsis zip",
     "dist:appx": "npm run build && electron-builder --win appx",
+    "bundle:tools": "powershell -ExecutionPolicy Bypass -File scripts/bundle-tools.ps1",
     "release:all": "powershell -ExecutionPolicy Bypass -File scripts/release-all.ps1"
   },
   "dependencies": {
@@ -36,6 +37,12 @@
       "dist/**/*",
       "electron/**/*",
       "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "resources",
+        "to": "tools"
+      }
     ],
     "directories": {
       "output": "release"

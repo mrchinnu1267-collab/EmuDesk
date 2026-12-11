@@ -9,6 +9,12 @@ test('SDK candidates include ANDROID_SDK_ROOT and remove duplicates', () => {
   assert.equal(result.filter(x => x === path.resolve('C:/Android/Sdk')).length, 1);
 });
 
+test('SDK candidates include bundled inbuilt android-sdk paths', () => {
+  const result = sdkCandidates({}, 'win32', 'C:/Users/test', 'C:/Program Files/EmuDesk/resources');
+  assert.ok(result.includes(path.resolve('C:/Program Files/EmuDesk/resources/tools/android-sdk')));
+  assert.ok(result.includes(path.resolve(__dirname, '..', 'resources', 'android-sdk')));
+});
+
 test('findSdk returns a candidate only when platform-tools adb exists', () => {
   const sdk = path.resolve('/mock/android-sdk');
   const result = findSdk({ ANDROID_SDK_ROOT: sdk }, 'linux', '/home/test', candidate => candidate === path.join(sdk, 'platform-tools', 'adb'));
