@@ -13,7 +13,7 @@
     "pack:dir": "npm run build && electron-builder --dir",
     "dist:win": "npm run build && electron-builder --win nsis zip",
     "dist:appx": "npm run build && electron-builder --win appx",
-    "bundle:tools": "powershell -ExecutionPolicy Bypass -File scripts/bundle-tools.ps1",
+    "bundle:tools": "node scripts/bundle-tools.cjs",
     "release:all": "powershell -ExecutionPolicy Bypass -File scripts/release-all.ps1"
   },
   "dependencies": {
