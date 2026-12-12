@@ -1441,8 +1441,11 @@ function App() {
           className={`nav-item ${activePage === 'overview' ? 'active' : ''}`}
           onClick={() => setActivePage('overview')}
         >
-          <AppWindow size={18} />
-          Overview
+          <span className="nav-icon-chip chip-cyan"><AppWindow size={16} /></span>
+          <span className="nav-copy">
+            <strong>Overview</strong>
+            <small>Mirror &amp; live status</small>
+          </span>
           {activePage === 'overview' && <span className="nav-dot" />}
         </button>
 
@@ -1450,8 +1453,11 @@ function App() {
           className={`nav-item ${activePage === 'devices' ? 'active' : ''}`}
           onClick={() => setActivePage('devices')}
         >
-          <Smartphone size={18} />
-          Devices
+          <span className="nav-icon-chip chip-indigo"><Smartphone size={16} /></span>
+          <span className="nav-copy">
+            <strong>Devices</strong>
+            <small>USB &amp; Wi-Fi phones</small>
+          </span>
           {activePage === 'devices' && <span className="nav-dot" />}
         </button>
 
@@ -1459,8 +1465,11 @@ function App() {
           className={`nav-item ${activePage === 'apps' ? 'active' : ''}`}
           onClick={() => setActivePage('apps')}
         >
-          <Download size={18} />
-          App management
+          <span className="nav-icon-chip chip-emerald"><Download size={16} /></span>
+          <span className="nav-copy">
+            <strong>App management</strong>
+            <small>APKs &amp; installed apps</small>
+          </span>
           {activePage === 'apps' && <span className="nav-dot" />}
         </button>
 
@@ -1468,8 +1477,11 @@ function App() {
           className={`nav-item ${activePage === 'instances' ? 'active' : ''}`}
           onClick={() => setActivePage('instances')}
         >
-          <Monitor size={18} />
-          Virtual devices
+          <span className="nav-icon-chip chip-amber"><Monitor size={16} /></span>
+          <span className="nav-copy">
+            <strong>Virtual devices</strong>
+            <small>Android AVD emulators</small>
+          </span>
           {activePage === 'instances' && <span className="nav-dot" />}
         </button>
 
@@ -1477,8 +1489,11 @@ function App() {
           className={`nav-item ${activePage === 'controls' ? 'active' : ''}`}
           onClick={() => setActivePage('controls')}
         >
-          <Gamepad2 size={18} />
-          Game controls
+          <span className="nav-icon-chip chip-pink"><Gamepad2 size={16} /></span>
+          <span className="nav-copy">
+            <strong>Game controls</strong>
+            <small>Keymaps &amp; Free Look</small>
+          </span>
           {keymapMode !== 'off' && (
             <span className="pill good" style={{ marginLeft: 'auto', fontSize: 8, padding: '2px 5px' }}>
               {keymapMode === 'play' ? 'PLAY' : 'EDIT'}
@@ -1492,8 +1507,11 @@ function App() {
           className="nav-item"
           onClick={() => window.androidDesk.openSdkManager()}
         >
-          <FolderOpen size={18} />
-          SDK location
+          <span className="nav-icon-chip chip-slate"><FolderOpen size={16} /></span>
+          <span className="nav-copy">
+            <strong>SDK location</strong>
+            <small>Open Android tools</small>
+          </span>
         </button>
 
         <button
@@ -1503,8 +1521,11 @@ function App() {
             handleSampleTelemetry();
           }}
         >
-          <Cpu size={18} />
-          Performance
+          <span className="nav-icon-chip chip-violet"><Cpu size={16} /></span>
+          <span className="nav-copy">
+            <strong>Performance</strong>
+            <small>FPS, CPU &amp; battery</small>
+          </span>
           {activePage === 'performance' && <span className="nav-dot" />}
         </button>
 
@@ -1654,6 +1675,48 @@ function App() {
               </button>
             </div>
           )}
+
+          <section className="quick-options-grid" aria-label="Workspace options">
+            <button type="button" className="quick-option-card" onClick={() => setActivePage('devices')}>
+              <span className="quick-option-icon chip-indigo"><Smartphone size={18} /></span>
+              <span className="quick-option-text">
+                <strong>Devices</strong>
+                <span>Manage USB &amp; Wi-Fi ADB devices</span>
+              </span>
+              <ChevronRight size={15} className="quick-option-arrow" />
+            </button>
+
+            <button
+              type="button"
+              className="quick-option-card"
+              onClick={() => document.getElementById('mirroring')?.scrollIntoView({ behavior: 'smooth' })}
+            >
+              <span className="quick-option-icon chip-cyan"><AppWindow size={18} /></span>
+              <span className="quick-option-text">
+                <strong>Screen Mirroring</strong>
+                <span>Mirror phone &amp; boost audio</span>
+              </span>
+              <ChevronRight size={15} className="quick-option-arrow" />
+            </button>
+
+            <button type="button" className="quick-option-card" onClick={() => setActivePage('controls')}>
+              <span className="quick-option-icon chip-pink"><Gamepad2 size={18} /></span>
+              <span className="quick-option-text">
+                <strong>Game Controls</strong>
+                <span>Configure keymaps &amp; Free Look</span>
+              </span>
+              <ChevronRight size={15} className="quick-option-arrow" />
+            </button>
+
+            <button type="button" className="quick-option-card" onClick={() => setActivePage('apps')}>
+              <span className="quick-option-icon chip-emerald"><Download size={18} /></span>
+              <span className="quick-option-text">
+                <strong>App Management</strong>
+                <span>Install APKs &amp; launch apps</span>
+              </span>
+              <ChevronRight size={15} className="quick-option-arrow" />
+            </button>
+          </section>
 
           <section className="stats-grid">
             <div className="stat-card">
