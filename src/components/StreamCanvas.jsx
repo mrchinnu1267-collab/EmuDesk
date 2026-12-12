@@ -42,6 +42,7 @@ export default function StreamCanvas({
     let disposed = false;
     let lastResetAt = 0;
     let lastPtsUs = 0;
+    let basePtsUs = null;
     configPacketRef.current = null;
     configuredCodecRef.current = '';
     waitingForKeyRef.current = true;
@@ -147,10 +148,20 @@ export default function StreamCanvas({
         chunkData = combined;
       }
 
-      const rawTs = Number.isFinite(packet.ptsUs) && packet.ptsUs > 0
-        ? packet.ptsUs
-        : Math.round(performance.now() * 1000);
-      const monotonicTs = rawTs > lastPtsUs ? rawTs : lastPtsUs + 1;
+      let rawTs;
+      if (Number.isFinite(packet.ptsUs) && packet.ptsUs > 0 && packet.ptsUs <= Number.MAX_SAFE_INTEGER) {
+        if (basePtsUs === null) basePtsUs = packet.ptsUs;
+        const relativeTs = Math.trunc(packet.ptsUs - basePtsUs);
+        rawTs = relativeTs >= 0 && relativeTs <= Number.MAX_SAFE_INTEGER
+          ? relativeTs
+          : Math.round(performance.now() * 1000);
+      } else {
+        rawTs = Math.round(performance.now() * 1000);
+      }
+      const monotonicTs = Math.min(
+        Number.MAX_SAFE_INTEGER,
+        rawTs > lastPtsUs ? rawTs : lastPtsUs + 1
+      );
       lastPtsUs = monotonicTs;
 
       waitingForKeyRef.current = false;
