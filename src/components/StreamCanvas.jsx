@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { annexBToAvcc, buildAvccDescription } from './h264Avcc.js';
 
 /**
  * Hardware-accelerated H.264 stream canvas powered by Chromium WebCodecs
@@ -58,6 +59,7 @@ export default function StreamCanvas({
     };
 
     let cachedCtx = null;
+    let avccConfig = null;
 
     const drawVideoFrame = frame => {
       const canvas = canvasRef.current;
@@ -74,7 +76,7 @@ export default function StreamCanvas({
         cachedCtx = null;
       }
       if (!cachedCtx) {
-        cachedCtx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+        cachedCtx = canvas.getContext('2d', { alpha: false });
       }
       if (cachedCtx) {
         cachedCtx.drawImage(frame, 0, 0, canvas.width, canvas.height);
@@ -83,7 +85,7 @@ export default function StreamCanvas({
     };
 
     const ensureDecoder = (codec, forceReconfigure = false) => {
-      const targetCodec = codec || configuredCodecRef.current || 'avc1.640020';
+      const targetCodec = avccConfig?.codec || codec || configuredCodecRef.current || 'avc1.640020';
       if (
         !forceReconfigure &&
         decoderRef.current &&
@@ -116,11 +118,15 @@ export default function StreamCanvas({
         }
       });
 
-      decoder.configure({
+      const cfg = {
         codec: targetCodec,
         optimizeForLatency: true,
         hardwareAcceleration: 'prefer-software'
-      });
+      };
+      if (avccConfig?.description) {
+        cfg.description = avccConfig.description;
+      }
+      decoder.configure(cfg);
 
       configuredCodecRef.current = targetCodec;
       decoderRef.current = decoder;
@@ -134,12 +140,23 @@ export default function StreamCanvas({
 
       if (packet.isConfig) {
         configPacketRef.current = bytes;
-        ensureDecoder(packet.codec, true);
+        avccConfig = buildAvccDescription(bytes);
+        ensureDecoder(avccConfig?.codec || packet.codec, true);
         return;
       }
 
       if (waitingForKeyRef.current && !packet.isKeyFrame) {
         return;
+      }
+
+      // If an IDR arrives with inline SPS/PPS before a separate config packet, extract avcC now.
+      if (!avccConfig && packet.isKeyFrame) {
+        const inlineAvcc = buildAvccDescription(bytes);
+        if (inlineAvcc) {
+          configPacketRef.current = bytes;
+          avccConfig = inlineAvcc;
+          ensureDecoder(inlineAvcc.codec, true);
+        }
       }
 
       const decoder = ensureDecoder(packet.codec, false);
@@ -151,7 +168,11 @@ export default function StreamCanvas({
       }
 
       let chunkData = bytes;
-      if (packet.isKeyFrame && configPacketRef.current) {
+      if (avccConfig) {
+        const converted = annexBToAvcc(bytes, { stripParameterSets: true });
+        if (!converted) return;
+        chunkData = converted;
+      } else if (packet.isKeyFrame && configPacketRef.current) {
         const cfg = configPacketRef.current;
         const combined = new Uint8Array(cfg.length + bytes.length);
         combined.set(cfg, 0);

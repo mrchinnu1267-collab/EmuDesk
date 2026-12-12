@@ -2900,7 +2900,7 @@ function App() {
               Independent community project Â· Not affiliated with Google or BlueStacks
             </span>
 
-            <span>v0.2.17</span>
+            <span>v0.2.18</span>
           </footer>
           </div>
         </div>
@@ -2914,5 +2914,6 @@ createRoot(document.getElementById('root')).render(
     <App />
   </React.StrictMode>
 );
+
 
 

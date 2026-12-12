@@ -20,6 +20,7 @@ function detectScrcpyVersion(findScrcpyExe) {
 }
 
 const PTS_MASK = (1n << 60n) - 1n;
+const PACKET_FLAG_KEY_FRAME = 1n << 62n;
 const PACKET_FLAG_CONFIG = 1n << 63n;
 
 function inspectAnnexB(buf) {
@@ -219,10 +220,12 @@ class ScrcpyPacketParser {
 
       const info = inspectAnnexB(payload);
       const ptsUs = Number(ptsAndFlags & PTS_MASK);
+      const flagConfig = (ptsAndFlags & PACKET_FLAG_CONFIG) !== 0n;
+      const flagKey = (ptsAndFlags & PACKET_FLAG_KEY_FRAME) !== 0n;
 
       this.onPacket({
-        isConfig: info.isConfig && !info.isKeyFrame,
-        isKeyFrame: info.isKeyFrame,
+        isConfig: flagConfig || (info.isConfig && !info.isKeyFrame),
+        isKeyFrame: flagKey || info.isKeyFrame,
         codec: info.codec || null,
         ptsUs,
         data: payload
