@@ -53,6 +53,8 @@ contextBridge.exposeInMainWorld('androidDesk', {
     ipcRenderer.invoke('desk:stop-stream', serial),
   resetStreamVideo: serial =>
     ipcRenderer.invoke('desk:reset-stream-video', serial),
+  getDisplayInfo: () =>
+    ipcRenderer.invoke('desk:get-display-info'),
   onStreamPacket: callback => {
     if (typeof callback !== 'function') throw new TypeError('onStreamPacket requires a callback.');
     const listener = (_event, packet) => callback(packet);

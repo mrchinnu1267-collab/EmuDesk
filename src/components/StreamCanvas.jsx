@@ -1,9 +1,92 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { annexBToAvcc, buildAvccDescription } from './h264Avcc.js';
 
+const VERTEX_SHADER = `
+  attribute vec2 a_pos;
+  varying vec2 v_uv;
+  void main() {
+    gl_Position = vec4(a_pos, 0.0, 1.0);
+    v_uv = vec2((a_pos.x + 1.0) * 0.5, 1.0 - (a_pos.y + 1.0) * 0.5);
+  }
+`;
+
+const FRAGMENT_SHADER = `
+  precision mediump float;
+  uniform sampler2D u_tex;
+  varying vec2 v_uv;
+  void main() {
+    gl_FragColor = texture2D(u_tex, v_uv);
+  }
+`;
+
+function createGlRenderer(canvas) {
+  const gl =
+    canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' }) ||
+    canvas.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'high-performance' });
+  if (!gl) return null;
+
+  const compile = (type, src) => {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, src);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      gl.deleteShader(shader);
+      return null;
+    }
+    return shader;
+  };
+
+  const vs = compile(gl.VERTEX_SHADER, VERTEX_SHADER);
+  const fs = compile(gl.FRAGMENT_SHADER, FRAGMENT_SHADER);
+  if (!vs || !fs) return null;
+
+  const program = gl.createProgram();
+  gl.attachShader(program, vs);
+  gl.attachShader(program, fs);
+  gl.linkProgram(program);
+  gl.deleteShader(vs);
+  gl.deleteShader(fs);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    gl.deleteProgram(program);
+    return null;
+  }
+
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const posLoc = gl.getAttribLocation(program, 'a_pos');
+  gl.enableVertexAttribArray(posLoc);
+  gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+  gl.useProgram(program);
+
+  return {
+    draw(frame) {
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    },
+    dispose() {
+      try {
+        gl.deleteTexture(tex);
+        gl.deleteBuffer(buf);
+        gl.deleteProgram(program);
+      } catch { /* ignore */ }
+    }
+  };
+}
+
 /**
- * Hardware-accelerated H.264 stream canvas powered by Chromium WebCodecs
- * VideoDecoder and requestAnimationFrame pacing (supports 60–164 Hz displays).
+ * Hardware-first WebCodecs H.264 stream canvas with WebGL GPU texture upload,
+ * bounded 1-frame vsync mailbox, automatic software fallback, and live telemetry.
  */
 export default function StreamCanvas({
   serial,
@@ -21,10 +104,7 @@ export default function StreamCanvas({
   const configuredCodecRef = useRef('');
   const waitingForKeyRef = useRef(true);
   const latestFrameRef = useRef(null);
-  const streamFpsCountRef = useRef(0);
-  const renderHzCountRef = useRef(0);
 
-  // Keep callbacks in refs so parent re-renders (e.g. FPS stats) never tear down VideoDecoder.
   const onDimensionsRef = useRef(onDimensions);
   const onMetricsRef = useRef(onMetrics);
   const onErrorRef = useRef(onError);
@@ -44,47 +124,77 @@ export default function StreamCanvas({
     let lastResetAt = 0;
     let lastPtsUs = 0;
     let basePtsUs = null;
+    let avccConfig = null;
+    let hwMode = 'prefer-hardware';
+    let hwLabel = 'Hardware';
+    let configureSeq = 0;
+
+    // Telemetry counters & EMAs
+    let decodedInWindow = 0;
+    let rafTicksInWindow = 0;
+    let droppedFrames = 0;
+    let decoderErrors = 0;
+    let decodeMsEma = 0;
+    let renderMsEma = 0;
+    let latencyMsEma = 0;
+    const decodeStartMap = new Map();
+
+    // Renderer state (WebGL preferred, Canvas2D fallback)
+    let glRenderer = null;
+    let ctx2d = null;
+    let rendererInitDone = false;
+
     configPacketRef.current = null;
     configuredCodecRef.current = '';
     waitingForKeyRef.current = true;
-    streamFpsCountRef.current = 0;
-    renderHzCountRef.current = 0;
 
     const requestLiveSync = () => {
       const now = performance.now();
-      if (now - lastResetAt >= 1200) {
+      if (now - lastResetAt >= 1000) {
         lastResetAt = now;
         window.androidDesk.resetStreamVideo?.(serial).catch(() => {});
       }
     };
 
-    let cachedCtx = null;
-    let avccConfig = null;
+    const closeLatestFrame = () => {
+      if (latestFrameRef.current) {
+        latestFrameRef.current.close();
+        latestFrameRef.current = null;
+      }
+    };
 
-    const drawVideoFrame = frame => {
+    const drawFrameToCanvas = frame => {
       const canvas = canvasRef.current;
       if (!canvas) {
         frame.close();
         return;
       }
+      const t0 = performance.now();
       if (canvas.width !== frame.displayWidth || canvas.height !== frame.displayHeight) {
         canvas.width = frame.displayWidth;
         canvas.height = frame.displayHeight;
         const nextDims = { width: frame.displayWidth, height: frame.displayHeight };
         setDims(nextDims);
         onDimensionsRef.current?.(nextDims);
-        cachedCtx = null;
       }
-      if (!cachedCtx) {
-        cachedCtx = canvas.getContext('2d', { alpha: false });
+      if (!rendererInitDone) {
+        rendererInitDone = true;
+        glRenderer = createGlRenderer(canvas);
+        if (!glRenderer) {
+          ctx2d = canvas.getContext('2d', { alpha: false });
+        }
       }
-      if (cachedCtx) {
-        cachedCtx.drawImage(frame, 0, 0, canvas.width, canvas.height);
+      if (glRenderer) {
+        glRenderer.draw(frame);
+      } else if (ctx2d) {
+        ctx2d.drawImage(frame, 0, 0, canvas.width, canvas.height);
       }
       frame.close();
+      const dt = performance.now() - t0;
+      renderMsEma = renderMsEma ? renderMsEma * 0.8 + dt * 0.2 : dt;
     };
 
-    const ensureDecoder = (codec, forceReconfigure = false) => {
+    const configureDecoderAsync = async (codec, forceReconfigure = false) => {
       const targetCodec = avccConfig?.codec || codec || configuredCodecRef.current || 'avc1.640020';
       if (
         !forceReconfigure &&
@@ -92,12 +202,40 @@ export default function StreamCanvas({
         configuredCodecRef.current === targetCodec &&
         decoderRef.current.state === 'configured'
       ) {
-        return decoderRef.current;
+        return;
       }
+
+      const mySeq = ++configureSeq;
+      const baseCfg = {
+        codec: targetCodec,
+        optimizeForLatency: true
+      };
+      if (avccConfig?.description) {
+        baseCfg.description = avccConfig.description;
+      }
+
+      let chosenAccel = hwMode;
+      if (typeof window.VideoDecoder.isConfigSupported === 'function') {
+        try {
+          const check = await window.VideoDecoder.isConfigSupported({
+            ...baseCfg,
+            hardwareAcceleration: chosenAccel
+          });
+          if (!check?.supported && chosenAccel === 'prefer-hardware') {
+            chosenAccel = 'prefer-software';
+          }
+        } catch {
+          chosenAccel = 'prefer-software';
+        }
+      }
+
+      if (disposed || mySeq !== configureSeq) return;
 
       if (decoderRef.current && decoderRef.current.state !== 'closed') {
         try { decoderRef.current.close(); } catch { /* ignore */ }
       }
+
+      hwLabel = chosenAccel === 'prefer-hardware' ? 'Hardware' : 'Software';
 
       const decoder = new window.VideoDecoder({
         output: frame => {
@@ -105,33 +243,47 @@ export default function StreamCanvas({
             frame.close();
             return;
           }
-          streamFpsCountRef.current += 1;
-          renderHzCountRef.current += 1;
-          drawVideoFrame(frame);
+          decodedInWindow += 1;
+          const started = decodeStartMap.get(frame.timestamp);
+          if (started) {
+            decodeStartMap.delete(frame.timestamp);
+            const decMs = Math.max(0, performance.now() - started.perf);
+            decodeMsEma = decodeMsEma ? decodeMsEma * 0.8 + decMs * 0.2 : decMs;
+            if (started.emittedAt) {
+              const e2e = Math.max(0, Date.now() - started.emittedAt);
+              latencyMsEma = latencyMsEma ? latencyMsEma * 0.8 + e2e * 0.2 : e2e;
+            }
+          }
+          // Bounded 1-frame vsync mailbox: drop unrendered stale frame rather than buffering.
+          if (latestFrameRef.current) {
+            latestFrameRef.current.close();
+            droppedFrames += 1;
+          }
+          latestFrameRef.current = frame;
         },
         error: err => {
-          if (!disposed) {
-            waitingForKeyRef.current = true;
-            onErrorRef.current?.(err?.message || 'H.264 video decoder error.');
-            window.androidDesk.resetStreamVideo?.(serial).catch(() => {});
+          if (disposed) return;
+          decoderErrors += 1;
+          waitingForKeyRef.current = true;
+          // Automatic recovery: fall back to software decoder if hardware decoder errored.
+          if (hwMode === 'prefer-hardware') {
+            hwMode = 'prefer-software';
+            hwLabel = 'Software (fallback)';
           }
+          onErrorRef.current?.(err?.message || 'H.264 video decoder error.');
+          configureDecoderAsync(configuredCodecRef.current, true);
+          requestLiveSync();
         }
       });
 
-      const cfg = {
-        codec: targetCodec,
-        optimizeForLatency: true,
-        hardwareAcceleration: 'prefer-software'
-      };
-      if (avccConfig?.description) {
-        cfg.description = avccConfig.description;
-      }
-      decoder.configure(cfg);
+      decoder.configure({
+        ...baseCfg,
+        hardwareAcceleration: chosenAccel
+      });
 
       configuredCodecRef.current = targetCodec;
       decoderRef.current = decoder;
       waitingForKeyRef.current = true;
-      return decoder;
     };
 
     const unsubscribe = window.androidDesk.onStreamPacket?.(packet => {
@@ -141,7 +293,7 @@ export default function StreamCanvas({
       if (packet.isConfig) {
         configPacketRef.current = bytes;
         avccConfig = buildAvccDescription(bytes);
-        ensureDecoder(avccConfig?.codec || packet.codec, true);
+        configureDecoderAsync(avccConfig?.codec || packet.codec, true);
         return;
       }
 
@@ -149,21 +301,22 @@ export default function StreamCanvas({
         return;
       }
 
-      // If an IDR arrives with inline SPS/PPS before a separate config packet, extract avcC now.
       if (!avccConfig && packet.isKeyFrame) {
         const inlineAvcc = buildAvccDescription(bytes);
         if (inlineAvcc) {
           configPacketRef.current = bytes;
           avccConfig = inlineAvcc;
-          ensureDecoder(inlineAvcc.codec, true);
+          configureDecoderAsync(inlineAvcc.codec, true);
+          return;
         }
       }
 
-      const decoder = ensureDecoder(packet.codec, false);
+      const decoder = decoderRef.current;
       if (!decoder || decoder.state !== 'configured') return;
 
-      // Avoid overflowing decode queue without resetting the decoder and losing sync.
-      if (decoder.decodeQueueSize >= 12 && !packet.isKeyFrame) {
+      // Safe backpressure: drop non-keyframe delta if decode queue backs up > 6 frames.
+      if (decoder.decodeQueueSize >= 6 && !packet.isKeyFrame) {
+        droppedFrames += 1;
         return;
       }
 
@@ -196,6 +349,12 @@ export default function StreamCanvas({
       );
       lastPtsUs = monotonicTs;
 
+      if (decodeStartMap.size > 32) decodeStartMap.clear();
+      decodeStartMap.set(monotonicTs, {
+        perf: performance.now(),
+        emittedAt: packet.emittedAt || 0
+      });
+
       waitingForKeyRef.current = false;
       try {
         decoder.decode(
@@ -206,29 +365,52 @@ export default function StreamCanvas({
           })
         );
       } catch (err) {
+        decoderErrors += 1;
         waitingForKeyRef.current = true;
         onErrorRef.current?.(err?.message || 'Unable to decode video frame.');
         requestLiveSync();
       }
     });
 
+    let rafId = 0;
+    const renderLoop = () => {
+      if (disposed) return;
+      rafTicksInWindow += 1;
+      const frame = latestFrameRef.current;
+      if (frame) {
+        latestFrameRef.current = null;
+        drawFrameToCanvas(frame);
+      }
+      rafId = requestAnimationFrame(renderLoop);
+    };
+    rafId = requestAnimationFrame(renderLoop);
+
     const statsTimer = setInterval(() => {
       onMetricsRef.current?.({
-        streamFps: streamFpsCountRef.current,
-        renderHz: renderHzCountRef.current
+        streamFps: decodedInWindow,
+        renderHz: rafTicksInWindow,
+        decodeMs: Number(decodeMsEma.toFixed(1)),
+        renderMs: Number(renderMsEma.toFixed(1)),
+        queueDepth: decoderRef.current?.decodeQueueSize || 0,
+        droppedFrames,
+        decoderErrors,
+        latencyMs: Math.round(latencyMsEma),
+        hwAccel: hwLabel
       });
-      streamFpsCountRef.current = 0;
-      renderHzCountRef.current = 0;
+      decodedInWindow = 0;
+      rafTicksInWindow = 0;
     }, 1000);
 
     return () => {
       disposed = true;
+      cancelAnimationFrame(rafId);
       clearInterval(statsTimer);
       unsubscribe?.();
-      if (latestFrameRef.current) {
-        latestFrameRef.current.close();
-        latestFrameRef.current = null;
-      }
+      closeLatestFrame();
+      decodeStartMap.clear();
+      glRenderer?.dispose();
+      glRenderer = null;
+      ctx2d = null;
       if (decoderRef.current && decoderRef.current.state !== 'closed') {
         try { decoderRef.current.close(); } catch { /* ignore */ }
       }
@@ -236,36 +418,15 @@ export default function StreamCanvas({
     };
   }, [active, serial, canvasRef]);
 
-  const aspectRatioValue = dims && dims.width && dims.height
-    ? `${dims.width} / ${dims.height}`
-    : '9 / 20';
-  const aspectNumber = dims && dims.width && dims.height
-    ? dims.width / dims.height
-    : 9 / 20;
-
   return (
     <canvas
       ref={canvasRef}
-      className="mirror-stream-canvas"
+      className="mirror-frame"
       style={{
-        display: 'block',
-        '--mirror-ar': String(aspectNumber),
-        width: largeScreen
-          ? 'min(calc(100vw - var(--mirror-pad-x, 24px)), calc((100vh - 96px) * var(--mirror-ar)))'
-          : 'auto',
-        height: 'auto',
-        maxWidth: '100%',
-        maxHeight: largeScreen ? 'calc(100vh - 96px)' : '680px',
-        aspectRatio: aspectRatioValue,
-        minWidth: dims ? undefined : '280px',
-        minHeight: dims ? undefined : '560px',
-        borderRadius: largeScreen ? '6px' : '8px',
-        boxShadow: '0 8px 28px #18233a20',
-        background: '#0f172a',
         cursor,
-        touchAction: 'none',
-        userSelect: 'none',
-        outline: 'none'
+        aspectRatio: dims ? `${dims.width} / ${dims.height}` : undefined,
+        maxHeight: largeScreen ? '100%' : '100%',
+        maxWidth: '100%'
       }}
     />
   );

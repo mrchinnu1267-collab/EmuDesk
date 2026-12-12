@@ -228,6 +228,7 @@ class ScrcpyPacketParser {
         isKeyFrame: flagKey || info.isKeyFrame,
         codec: info.codec || null,
         ptsUs,
+        emittedAt: Date.now(),
         data: payload
       });
     }
@@ -367,7 +368,7 @@ class ScrcpyStreamManager {
     const scid = crypto.randomInt(0x10000000, 0x7fffffff).toString(16).padStart(8, '0');
     const port = await getFreePort();
 
-    const maxFps = Math.max(30, Math.min(240, Number(options.maxFps) || 120));
+    const maxFps = Math.max(30, Math.min(120, Number(options.maxFps) || 60));
     const maxSize = Number.isInteger(options.maxSize) && options.maxSize >= 0 ? options.maxSize : 1280;
     const bitRate = Math.max(2_000_000, Math.min(32_000_000, Number(options.bitRate) || 16_000_000));
     const audioEnabled = options.audio !== false;

@@ -1,5 +1,5 @@
 
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, screen } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
@@ -906,6 +906,7 @@ ipcMain.handle('desk:start-stream', async (_event, rawSerial, rawOptions = {}) =
         isKeyFrame: packet.isKeyFrame,
         codec: packet.codec,
         ptsUs: packet.ptsUs,
+        emittedAt: packet.emittedAt || Date.now(),
         data: packet.data
       });
     },
@@ -931,6 +932,24 @@ ipcMain.handle('desk:stop-stream', async (_event, rawSerial) => {
 ipcMain.handle('desk:reset-stream-video', async (_event, rawSerial) => {
   const serial = validSerial(rawSerial);
   return { reset: streamManager.resetVideo(serial) };
+});
+
+ipcMain.handle('desk:get-display-info', async () => {
+  const activeDisplay = win && !win.isDestroyed()
+    ? screen.getDisplayMatching(win.getBounds())
+    : screen.getPrimaryDisplay();
+  const displays = screen.getAllDisplays().map(d => ({
+    id: d.id,
+    label: d.label || `Display ${d.id}`,
+    displayFrequency: Number(d.displayFrequency) || 60,
+    width: d.size?.width || 0,
+    height: d.size?.height || 0
+  }));
+  return {
+    activeDisplayId: activeDisplay?.id ?? null,
+    displayFrequency: Number(activeDisplay?.displayFrequency) || 60,
+    displays
+  };
 });
 
 // ==========================================

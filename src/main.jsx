@@ -80,10 +80,24 @@ function App() {
 
   // PERFORMANCE & AVD MANAGEMENT
   const [mirrorMode, setMirrorMode] = useState('stream'); // 'stream' (H.264) | 'png'
-  const [mirrorFps, setMirrorFps] = useState(144); // 60, 90, 120, 144, 164
-  const [streamResolution, setStreamResolution] = useState(1280); // 720, 1280, 1920, 0
+  const [mirrorFps, setMirrorFps] = useState(60); // 60, 90, 120
+  const [streamResolution, setStreamResolution] = useState(1920); // 1280 (720p), 1920 (1080p), 2560 (1440p), 0 (Native)
   const [streamActive, setStreamActive] = useState(false);
-  const [streamMetrics, setStreamMetrics] = useState({ streamFps: 0, renderHz: 0 });
+  const [monitorHz, setMonitorHz] = useState(60);
+  const [transportStatus, setTransportStatus] = useState('Disconnected');
+  const [reconnectNonce, setReconnectNonce] = useState(0);
+  const [showPerfHud, setShowPerfHud] = useState(true);
+  const [streamMetrics, setStreamMetrics] = useState({
+    streamFps: 0,
+    renderHz: 0,
+    decodeMs: 0,
+    renderMs: 0,
+    queueDepth: 0,
+    droppedFrames: 0,
+    decoderErrors: 0,
+    latencyMs: 0,
+    hwAccel: 'Probing'
+  });
   const [deviceScreenSize, setDeviceScreenSize] = useState(null);
   const [telemetry, setTelemetry] = useState(null);
   const [telemetryBusy, setTelemetryBusy] = useState(false);
@@ -616,16 +630,46 @@ function App() {
   // ==========================================
 
   useEffect(() => {
+    const syncDisplay = () => {
+      window.androidDesk?.getDisplayInfo?.().then(info => {
+        if (info?.displayFrequency) {
+          setMonitorHz(Number(info.displayFrequency) || 60);
+        }
+      }).catch(() => {});
+    };
+    syncDisplay();
+    window.addEventListener('focus', syncDisplay);
+    window.addEventListener('resize', syncDisplay);
+    return () => {
+      window.removeEventListener('focus', syncDisplay);
+      window.removeEventListener('resize', syncDisplay);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!mirroring || !selectedSerial) {
       setStreamActive(false);
-      setStreamMetrics({ streamFps: 0, renderHz: 0 });
+      setTransportStatus('Disconnected');
+      setStreamMetrics({
+        streamFps: 0,
+        renderHz: 0,
+        decodeMs: 0,
+        renderMs: 0,
+        queueDepth: 0,
+        droppedFrames: 0,
+        decoderErrors: 0,
+        latencyMs: 0,
+        hwAccel: 'Probing'
+      });
       return;
     }
 
     if (mirrorMode === 'stream') {
       let active = true;
+      let reconnectTimer = 0;
       setMirrorError('');
       setFrame('');
+      setTransportStatus(reconnectNonce > 0 ? 'Reconnecting' : 'Connecting');
 
       const audioEngine = new StreamAudioEngine();
       audioEngine.setMuted(audioMuted);
@@ -635,7 +679,11 @@ function App() {
       const unsubClosed = window.androidDesk.onStreamClosed?.(payload => {
         if (active && payload?.serial === selectedSerial) {
           setStreamActive(false);
-          setMirrorError(`Stream ended (${payload.reason || 'closed'}).`);
+          setTransportStatus('Reconnecting');
+          setMirrorError(`Stream interrupted (${payload.reason || 'closed'}). Reconnecting…`);
+          reconnectTimer = setTimeout(() => {
+            if (active) setReconnectNonce(n => n + 1);
+          }, 900);
         }
       });
 
@@ -648,11 +696,11 @@ function App() {
       const startTimer = setTimeout(() => {
         if (!active) return;
         const streamBitRate =
-          streamResolution === 960
-            ? 6_000_000
-            : streamResolution === 1280
-              ? 8_000_000
-              : 12_000_000;
+          streamResolution === 1280
+            ? 8_000_000
+            : streamResolution === 1920
+              ? 14_000_000
+              : 20_000_000;
         window.androidDesk
           .startStream(selectedSerial, {
             maxFps: mirrorFps,
@@ -666,11 +714,13 @@ function App() {
               setDeviceScreenSize({ width: info.screenWidth, height: info.screenHeight });
             }
             setStreamActive(true);
+            setTransportStatus('Connected');
             setMirrorError('');
           })
           .catch(error => {
             if (!active) return;
             setStreamActive(false);
+            setTransportStatus('Error');
             setMirrorError(error?.message || 'H.264 stream failed; switching to PNG fallback.');
             setMirrorMode('png');
           });
@@ -679,6 +729,7 @@ function App() {
       return () => {
         active = false;
         clearTimeout(startTimer);
+        clearTimeout(reconnectTimer);
         setStreamActive(false);
         unsubClosed?.();
         unsubAudio?.();
@@ -729,7 +780,7 @@ function App() {
       clearInterval(timer);
       inFlight.current = false;
     };
-  }, [mirroring, selectedSerial, mirrorMode, mirrorFps, streamResolution]);
+  }, [mirroring, selectedSerial, mirrorMode, mirrorFps, streamResolution, reconnectNonce]);
 
   // ==========================================
   // MOUSE COORDINATE CONVERSION
@@ -1915,7 +1966,7 @@ function App() {
                 <strong>
                   {mirroring
                     ? mirrorMode === 'stream'
-                      ? `Streaming (${streamMetrics.streamFps} FPS Â· ${streamMetrics.renderHz} Hz)`
+                      ? `Streaming (${streamMetrics.streamFps}/${mirrorFps} FPS · ${monitorHz} Hz monitor)`
                       : 'PNG Fallback active'
                     : 'Mirroring stopped'}
                 </strong>
@@ -1972,31 +2023,40 @@ function App() {
 
                   <select
                     className="mirror-select"
-                    style={{ height: 29, minWidth: 102, fontSize: 10 }}
+                    style={{ height: 29, minWidth: 92, fontSize: 10 }}
                     value={mirrorFps}
                     onChange={event => setMirrorFps(Number(event.target.value))}
-                    title="Target FPS / refresh cap"
+                    title="Target Android streaming FPS (60 / 90 / 120 FPS)"
                   >
                     <option value={60}>60 FPS</option>
                     <option value={90}>90 FPS</option>
                     <option value={120}>120 FPS</option>
-                    <option value={144}>144 Hz</option>
-                    <option value={164}>164 Hz</option>
                   </select>
 
                   {mirrorMode === 'stream' && (
                     <select
                       className="mirror-select"
-                      style={{ height: 29, minWidth: 84, fontSize: 10 }}
+                      style={{ height: 29, minWidth: 88, fontSize: 10 }}
                       value={streamResolution}
                       onChange={event => setStreamResolution(Number(event.target.value))}
-                      title="Stream resolution cap (lower encodes faster at 120-164Hz)"
+                      title="Stream resolution (independent from FPS)"
                     >
-                      <option value={960}>960p</option>
-                      <option value={1280}>1280p</option>
-                      <option value={1920}>1920p</option>
+                      <option value={1280}>720p</option>
+                      <option value={1920}>1080p</option>
+                      <option value={2560}>1440p</option>
                       <option value={0}>Native</option>
                     </select>
+                  )}
+
+                  {mirrorMode === 'stream' && (
+                    <button
+                      type="button"
+                      className="mirror-size-btn"
+                      onClick={() => setShowPerfHud(v => !v)}
+                      title="Toggle real-time Performance Monitoring HUD"
+                    >
+                      {showPerfHud ? 'Hide HUD' : 'Perf HUD'}
+                    </button>
                   )}
 
                   {keymapMode !== 'off' && (
@@ -2263,7 +2323,23 @@ function App() {
                     : 'Ready to connect'}
                 </span>
 
-                {mirrorError && (
+                {mirroring && mirrorMode === 'stream' && showPerfHud && (
+                <div className="perf-hud-strip" role="status" aria-label="Performance monitoring HUD">
+                  <span>Actual FPS: <b>{streamMetrics.streamFps}</b> / {mirrorFps}</span>
+                  <span>Monitor: <b>{monitorHz} Hz</b> (RAF {streamMetrics.renderHz} Hz)</span>
+                  <span>Decode: <b>{streamMetrics.decodeMs} ms</b></span>
+                  <span>Render: <b>{streamMetrics.renderMs} ms</b></span>
+                  <span>Queue: <b>{streamMetrics.queueDepth}</b></span>
+                  <span>Dropped: <b>{streamMetrics.droppedFrames}</b></span>
+                  <span>Errors: <b>{streamMetrics.decoderErrors}</b></span>
+                  <span>Latency: <b>{streamMetrics.latencyMs} ms</b></span>
+                  <span>Decoder: <b>{streamMetrics.hwAccel}</b></span>
+                  <span>Res: <b>{deviceScreenSize ? `${deviceScreenSize.width}×${deviceScreenSize.height}` : '—'}</b></span>
+                  <span>Transport: <b>{transportStatus}</b></span>
+                </div>
+              )}
+
+              {mirrorError && (
                   <span className="mirror-error">{mirrorError}</span>
                 )}
               </div>
@@ -2900,7 +2976,7 @@ function App() {
               Independent community project Â· Not affiliated with Google or BlueStacks
             </span>
 
-            <span>v0.2.18</span>
+            <span>v0.2.19</span>
           </footer>
           </div>
         </div>
@@ -2914,6 +2990,7 @@ createRoot(document.getElementById('root')).render(
     <App />
   </React.StrictMode>
 );
+
 
 
 
