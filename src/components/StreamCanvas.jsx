@@ -447,15 +447,36 @@ export default function StreamCanvas({
     };
   }, [active, serial, canvasRef]);
 
+  const aspectRatioValue = dims && dims.width && dims.height
+    ? `${dims.width} / ${dims.height}`
+    : '9 / 20';
+  const aspectNumber = dims && dims.width && dims.height
+    ? dims.width / dims.height
+    : 9 / 20;
+
   return (
     <canvas
       ref={canvasRef}
-      className="mirror-frame"
+      className="mirror-stream-canvas"
       style={{
+        display: 'block',
+        '--mirror-ar': String(aspectNumber),
+        width: largeScreen
+          ? 'min(calc(100vw - var(--mirror-pad-x, 24px)), calc((100vh - 96px) * var(--mirror-ar)))'
+          : 'auto',
+        height: 'auto',
+        maxWidth: '100%',
+        maxHeight: largeScreen ? 'calc(100vh - 96px)' : '680px',
+        aspectRatio: aspectRatioValue,
+        minWidth: dims ? undefined : '280px',
+        minHeight: dims ? undefined : '560px',
+        borderRadius: largeScreen ? '6px' : '8px',
+        boxShadow: '0 8px 28px #18233a20',
+        background: '#0f172a',
         cursor,
-        aspectRatio: dims ? `${dims.width} / ${dims.height}` : undefined,
-        maxHeight: largeScreen ? '100%' : '100%',
-        maxWidth: '100%'
+        touchAction: 'none',
+        userSelect: 'none',
+        outline: 'none'
       }}
     />
   );
