@@ -167,11 +167,13 @@ async function refresh() {
   let avds = [];
   let devices = [];
 
-  try {
-    const result = await run(requireTool('emulator'), ['-list-avds']);
-    avds = parseAvdList(result.stdout);
-  } catch (error) {
-    log(error.message, 'warning');
+  if (tools?.emulator && fs.existsSync(tools.emulator)) {
+    try {
+      const result = await run(tools.emulator, ['-list-avds']);
+      avds = parseAvdList(result.stdout);
+    } catch (error) {
+      log(error.message, 'warning');
+    }
   }
 
   try {
@@ -199,7 +201,7 @@ function validAvd(name) {
 }
 
 function validSerial(serial) {
-  if (typeof serial !== 'string' || !/^[\w.-]{1,100}$/.test(serial)) {
+  if (typeof serial !== 'string' || !/^[\w.:-]{1,100}$/.test(serial)) {
     throw new Error('Invalid device serial.');
   }
 

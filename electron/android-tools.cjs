@@ -87,10 +87,16 @@ function parseAvdList(output) {
   return output.split(/\r?\n/).map(s => s.trim()).filter(s => s && !s.startsWith('Available Android Virtual Devices') && !s.startsWith('The following')).map(name => name.replace(/^\*\s*/, '')).filter(name => /^[\w.-]+$/.test(name));
 }
 function parseDevices(output) {
-  return output.split(/\r?\n/).slice(1).map(line => line.trim()).filter(Boolean).map(line => {
-    const [serial, state, ...rest] = line.split(/\s+/);
-    return { serial, state, details: rest.join(' ') };
-  }).filter(d => d.serial && d.state);
+  const lines = String(output || '').split(/\r?\n/).map(line => line.trim());
+  const headerIdx = lines.findIndex(line => line.startsWith('List of devices attached'));
+  const body = headerIdx >= 0 ? lines.slice(headerIdx + 1) : lines;
+  return body
+    .filter(line => line && !line.startsWith('*'))
+    .map(line => {
+      const [serial, state, ...rest] = line.split(/\s+/);
+      return { serial, state, details: rest.join(' ') };
+    })
+    .filter(d => d.serial && d.state);
 }
 module.exports = {
   sdkCandidates,

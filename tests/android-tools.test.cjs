@@ -37,3 +37,18 @@ test('parseDevices parses adb devices -l output', () => {
   assert.equal(devices[0].serial, 'emulator-5554');
   assert.equal(devices[1].state, 'unauthorized');
 });
+
+test('parseDevices ignores first-run adb daemon startup lines', () => {
+  const output = [
+    '* daemon not running; starting now at tcp:5037',
+    '* daemon started successfully',
+    'List of devices attached',
+    'R58M1234        device product:q5q model:SM_F946B',
+    '192.168.1.40:5555 device'
+  ].join('\n');
+  const devices = parseDevices(output);
+  assert.equal(devices.length, 2);
+  assert.equal(devices[0].serial, 'R58M1234');
+  assert.equal(devices[0].state, 'device');
+  assert.equal(devices[1].serial, '192.168.1.40:5555');
+});

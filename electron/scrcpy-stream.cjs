@@ -2,7 +2,22 @@ const fs = require('node:fs');
 const path = require('node:path');
 const net = require('node:net');
 const crypto = require('node:crypto');
-const { spawn } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
+const scrcpyVersionCache = new Map();
+
+function detectScrcpyVersion(findScrcpyExe) {
+  try {
+    const exe = findScrcpyExe();
+    if (scrcpyVersionCache.has(exe)) return scrcpyVersionCache.get(exe);
+    const out = execFileSync(exe, ['--version'], { encoding: 'utf8', windowsHide: true, timeout: 4000 });
+    const match = String(out || '').match(/scrcpy\s+([0-9]+\.[0-9]+(?:\.[0-9]+)?)/i);
+    const ver = match ? match[1] : '3.1';
+    scrcpyVersionCache.set(exe, ver);
+    return ver;
+  } catch {
+    return '3.1';
+  }
+}
 
 const PTS_MASK = (1n << 60n) - 1n;
 const PACKET_FLAG_CONFIG = 1n << 63n;
@@ -363,10 +378,11 @@ class ScrcpyStreamManager {
     await this.runAdb(adb, ['-s', serial, 'push', serverJar, remoteJar]);
     await this.runAdb(adb, ['-s', serial, 'forward', `tcp:${port}`, `localabstract:scrcpy_${scid}`]);
 
+    const serverVersion = detectScrcpyVersion(this.findScrcpyExe);
     const serverArgs = [
       '-s', serial, 'shell',
       `CLASSPATH=${remoteJar}`,
-      'app_process', '/', 'com.genymobile.scrcpy.Server', '5.0.1',
+      'app_process', '/', 'com.genymobile.scrcpy.Server', serverVersion,
       `scid=${scid}`,
       'tunnel_forward=true',
       `audio=${audioEnabled ? 'true' : 'false'}`,
