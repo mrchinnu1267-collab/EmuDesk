@@ -2,25 +2,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const net = require('node:net');
 const crypto = require('node:crypto');
-const { execFileSync, spawn } = require('node:child_process');
-const scrcpyVersionCache = new Map();
-
-function detectScrcpyVersion(findScrcpyExe) {
-  try {
-    const exe = findScrcpyExe();
-    if (scrcpyVersionCache.has(exe)) return scrcpyVersionCache.get(exe);
-    const out = execFileSync(exe, ['--version'], { encoding: 'utf8', windowsHide: true, timeout: 4000 });
-    const match = String(out || '').match(/scrcpy\s+([0-9]+\.[0-9]+(?:\.[0-9]+)?)/i);
-    const ver = match ? match[1] : '3.1';
-    scrcpyVersionCache.set(exe, ver);
-    return ver;
-  } catch {
-    return '3.1';
-  }
-}
+const { spawn } = require('node:child_process');
 
 const PTS_MASK = (1n << 60n) - 1n;
-const PACKET_FLAG_KEY_FRAME = 1n << 62n;
 const PACKET_FLAG_CONFIG = 1n << 63n;
 
 function inspectAnnexB(buf) {
@@ -220,15 +204,12 @@ class ScrcpyPacketParser {
 
       const info = inspectAnnexB(payload);
       const ptsUs = Number(ptsAndFlags & PTS_MASK);
-      const flagConfig = (ptsAndFlags & PACKET_FLAG_CONFIG) !== 0n;
-      const flagKey = (ptsAndFlags & PACKET_FLAG_KEY_FRAME) !== 0n;
 
       this.onPacket({
-        isConfig: flagConfig || (info.isConfig && !info.isKeyFrame),
-        isKeyFrame: flagKey || info.isKeyFrame,
+        isConfig: info.isConfig && !info.isKeyFrame,
+        isKeyFrame: info.isKeyFrame,
         codec: info.codec || null,
         ptsUs,
-        emittedAt: Date.now(),
         data: payload
       });
     }
@@ -368,7 +349,7 @@ class ScrcpyStreamManager {
     const scid = crypto.randomInt(0x10000000, 0x7fffffff).toString(16).padStart(8, '0');
     const port = await getFreePort();
 
-    const maxFps = Math.max(30, Math.min(120, Number(options.maxFps) || 60));
+    const maxFps = Math.max(30, Math.min(240, Number(options.maxFps) || 120));
     const maxSize = Number.isInteger(options.maxSize) && options.maxSize >= 0 ? options.maxSize : 1280;
     const bitRate = Math.max(2_000_000, Math.min(32_000_000, Number(options.bitRate) || 16_000_000));
     const audioEnabled = options.audio !== false;
@@ -382,11 +363,10 @@ class ScrcpyStreamManager {
     await this.runAdb(adb, ['-s', serial, 'push', serverJar, remoteJar]);
     await this.runAdb(adb, ['-s', serial, 'forward', `tcp:${port}`, `localabstract:scrcpy_${scid}`]);
 
-    const serverVersion = detectScrcpyVersion(this.findScrcpyExe);
     const serverArgs = [
       '-s', serial, 'shell',
       `CLASSPATH=${remoteJar}`,
-      'app_process', '/', 'com.genymobile.scrcpy.Server', serverVersion,
+      'app_process', '/', 'com.genymobile.scrcpy.Server', '5.0.1',
       `scid=${scid}`,
       'tunnel_forward=true',
       `audio=${audioEnabled ? 'true' : 'false'}`,
@@ -394,7 +374,6 @@ class ScrcpyStreamManager {
       'video=true',
       'control=true',
       'video_codec=h264',
-      'video_codec_options=i-frame-interval=1',
       `max_fps=${maxFps}`,
       `max_size=${maxSize}`,
       'video_bit_rate=' + bitRate,

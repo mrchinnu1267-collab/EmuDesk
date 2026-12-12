@@ -1,5 +1,5 @@
 
-const { app, BrowserWindow, ipcMain, dialog, shell, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
@@ -58,11 +58,6 @@ function findScrcpy() {
   const candidates = [];
   const executable = process.platform === 'win32' ? 'scrcpy.exe' : 'scrcpy';
 
-  if (process.resourcesPath) {
-    candidates.push(path.join(process.resourcesPath, 'tools', 'scrcpy', executable));
-  }
-  candidates.push(path.join(__dirname, '..', 'resources', 'scrcpy', executable));
-
   for (const folder of (process.env.PATH || '').split(path.delimiter)) {
     if (folder) candidates.push(path.join(folder, executable));
   }
@@ -81,7 +76,7 @@ function findScrcpy() {
   });
 
   if (!found) {
-    throw new Error('scrcpy was not found. Re-run `npm run bundle:tools` or install scrcpy, then restart EmuDesk.');
+    throw new Error('scrcpy was not found. Install it with `winget install --exact Genymobile.scrcpy`, then restart EmuDesk.');
   }
 
   return found;
@@ -167,13 +162,11 @@ async function refresh() {
   let avds = [];
   let devices = [];
 
-  if (tools?.emulator && fs.existsSync(tools.emulator)) {
-    try {
-      const result = await run(tools.emulator, ['-list-avds']);
-      avds = parseAvdList(result.stdout);
-    } catch (error) {
-      log(error.message, 'warning');
-    }
+  try {
+    const result = await run(requireTool('emulator'), ['-list-avds']);
+    avds = parseAvdList(result.stdout);
+  } catch (error) {
+    log(error.message, 'warning');
   }
 
   try {
@@ -201,7 +194,7 @@ function validAvd(name) {
 }
 
 function validSerial(serial) {
-  if (typeof serial !== 'string' || !/^[\w.:-]{1,100}$/.test(serial)) {
+  if (typeof serial !== 'string' || !/^[\w.-]{1,100}$/.test(serial)) {
     throw new Error('Invalid device serial.');
   }
 
@@ -906,7 +899,6 @@ ipcMain.handle('desk:start-stream', async (_event, rawSerial, rawOptions = {}) =
         isKeyFrame: packet.isKeyFrame,
         codec: packet.codec,
         ptsUs: packet.ptsUs,
-        emittedAt: packet.emittedAt || Date.now(),
         data: packet.data
       });
     },
@@ -932,24 +924,6 @@ ipcMain.handle('desk:stop-stream', async (_event, rawSerial) => {
 ipcMain.handle('desk:reset-stream-video', async (_event, rawSerial) => {
   const serial = validSerial(rawSerial);
   return { reset: streamManager.resetVideo(serial) };
-});
-
-ipcMain.handle('desk:get-display-info', async () => {
-  const activeDisplay = win && !win.isDestroyed()
-    ? screen.getDisplayMatching(win.getBounds())
-    : screen.getPrimaryDisplay();
-  const displays = screen.getAllDisplays().map(d => ({
-    id: d.id,
-    label: d.label || `Display ${d.id}`,
-    displayFrequency: Number(d.displayFrequency) || 60,
-    width: d.size?.width || 0,
-    height: d.size?.height || 0
-  }));
-  return {
-    activeDisplayId: activeDisplay?.id ?? null,
-    displayFrequency: Number(activeDisplay?.displayFrequency) || 60,
-    displays
-  };
 });
 
 // ==========================================
@@ -1370,50 +1344,21 @@ ipcMain.handle('desk:check-update', async () => {
       Accept: 'application/vnd.github+json'
     }
   });
-
-  if (res.ok) {
-    const release = await res.json();
-    const latestVersion = String(release.tag_name || '').replace(/^v/i, '');
-    const assets = Array.isArray(release.assets) ? release.assets : [];
-    const exeAsset = assets.find(a => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.exe')) || null;
-    const appxAsset = assets.find(a => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.appx')) || null;
-    const chosenAsset = exeAsset || appxAsset;
-    const hasUpdate = Boolean(latestVersion && compareSemver(latestVersion, currentVersion) > 0);
-    return {
-      currentVersion,
-      latestVersion: latestVersion || currentVersion,
-      hasUpdate,
-      assetName: chosenAsset?.name || '',
-      downloadUrl: chosenAsset?.browser_download_url || '',
-      releaseUrl: release.html_url || 'https://github.com/mrchinnu1267-collab/EmuDesk/releases/latest'
-    };
-  }
-
-  // Fallback to GitHub Releases web redirect (avoids api.github.com 60 req/hr IP rate limit HTTP 403)
-  const webRes = await fetch('https://github.com/mrchinnu1267-collab/EmuDesk/releases/latest', {
-    method: 'HEAD',
-    headers: { 'User-Agent': 'EmuDesk-Updater' },
-    redirect: 'follow'
-  });
-  if (!webRes.ok) {
+  if (!res.ok) {
     throw new Error(`Update check failed (HTTP ${res.status}).`);
   }
-  const tagMatch = String(webRes.url || '').match(/\/releases\/tag\/([^/?#]+)/i);
-  const tag = tagMatch ? tagMatch[1] : '';
-  const latestVersion = tag.replace(/^v/i, '');
-  if (!latestVersion) {
-    throw new Error(`Update check failed (HTTP ${res.status}).`);
-  }
-  const assetName = `EmuDesk.Setup.${latestVersion}.exe`;
-  const downloadUrl = `https://github.com/mrchinnu1267-collab/EmuDesk/releases/download/${tag}/${assetName}`;
-  const hasUpdate = compareSemver(latestVersion, currentVersion) > 0;
+  const release = await res.json();
+  const latestVersion = String(release.tag_name || '').replace(/^v/i, '');
+  const assets = Array.isArray(release.assets) ? release.assets : [];
+  const exeAsset = assets.find(a => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.exe')) || null;
+  const hasUpdate = Boolean(latestVersion && compareSemver(latestVersion, currentVersion) > 0);
   return {
     currentVersion,
-    latestVersion,
+    latestVersion: latestVersion || currentVersion,
     hasUpdate,
-    assetName,
-    downloadUrl,
-    releaseUrl: webRes.url || 'https://github.com/mrchinnu1267-collab/EmuDesk/releases/latest'
+    assetName: exeAsset?.name || '',
+    downloadUrl: exeAsset?.browser_download_url || '',
+    releaseUrl: release.html_url || 'https://github.com/mrchinnu1267-collab/EmuDesk/releases/latest'
   };
 });
 
@@ -1421,7 +1366,7 @@ ipcMain.handle('desk:install-update', async (_event, downloadUrl, assetName) => 
   if (
     typeof downloadUrl !== 'string' ||
     !downloadUrl.startsWith('https://github.com/mrchinnu1267-collab/EmuDesk/releases/download/') ||
-    (!downloadUrl.toLowerCase().endsWith('.exe') && !downloadUrl.toLowerCase().endsWith('.appx'))
+    !downloadUrl.toLowerCase().endsWith('.exe')
   ) {
     throw new Error('Invalid update download URL.');
   }
@@ -1445,10 +1390,7 @@ ipcMain.handle('desk:install-update', async (_event, downloadUrl, assetName) => 
   log(`Update saved to ${destPath}. Launching installer...`);
   const openError = await shell.openPath(destPath);
   if (openError) {
-    shell.showItemInFolder(destPath);
-    throw new Error(
-      `Update downloaded to ${destPath}, but Windows blocked launching it (${openError}). This usually happens when Smart App Control blocks an unsigned .exe.`
-    );
+    throw new Error(`Could not launch installer: ${openError}`);
   }
   return { launched: true, path: destPath };
 });

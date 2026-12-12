@@ -1,4 +1,4 @@
-﻿
+
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
@@ -23,7 +23,7 @@ function App() {
     ready: false,
     avds: [],
     devices: [],
-    message: 'Checking Android SDKÃ¢â‚¬Â¦'
+    message: 'Checking Android SDK…'
   });
 
   const [logs, setLogs] = useState([]);
@@ -80,24 +80,10 @@ function App() {
 
   // PERFORMANCE & AVD MANAGEMENT
   const [mirrorMode, setMirrorMode] = useState('stream'); // 'stream' (H.264) | 'png'
-  const [mirrorFps, setMirrorFps] = useState(60); // 60, 90, 120
-  const [streamResolution, setStreamResolution] = useState(1920); // 1280 (720p), 1920 (1080p), 2560 (1440p), 0 (Native)
+  const [mirrorFps, setMirrorFps] = useState(144); // 60, 90, 120, 144, 164
+  const [streamResolution, setStreamResolution] = useState(1280); // 720, 1280, 1920, 0
   const [streamActive, setStreamActive] = useState(false);
-  const [monitorHz, setMonitorHz] = useState(60);
-  const [transportStatus, setTransportStatus] = useState('Disconnected');
-  const [reconnectNonce, setReconnectNonce] = useState(0);
-  const [showPerfHud, setShowPerfHud] = useState(true);
-  const [streamMetrics, setStreamMetrics] = useState({
-    streamFps: 0,
-    renderHz: 0,
-    decodeMs: 0,
-    renderMs: 0,
-    queueDepth: 0,
-    droppedFrames: 0,
-    decoderErrors: 0,
-    latencyMs: 0,
-    hwAccel: 'Probing'
-  });
+  const [streamMetrics, setStreamMetrics] = useState({ streamFps: 0, renderHz: 0 });
   const [deviceScreenSize, setDeviceScreenSize] = useState(null);
   const [telemetry, setTelemetry] = useState(null);
   const [telemetryBusy, setTelemetryBusy] = useState(false);
@@ -119,7 +105,6 @@ function App() {
   });
   const [updateInfo, setUpdateInfo] = useState(null);
   const [updatingApp, setUpdatingApp] = useState(false);
-  const [activePage, setActivePage] = useState('overview');
 
   // LOCAL EMAIL ACCOUNT
   const [userState, setUserState] = useState({ activeUser: null, accounts: [] });
@@ -579,13 +564,6 @@ function App() {
         runtime.handleMouseUp(event);
       }
     };
-    const onWindowKeyDown = event => {
-      if (keymapStateRef.current.mode !== 'play') return;
-      const tag = event.target?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || event.target?.isContentEditable) return;
-      if (mirrorWrapRef.current?.contains(event.target)) return;
-      runtime.handleKeyDown(event);
-    };
     const onWindowKeyUp = event => {
       if (keymapStateRef.current.mode === 'play') {
         runtime.handleKeyUp(event);
@@ -604,7 +582,6 @@ function App() {
     document.addEventListener('pointerlockchange', onPointerLockChange);
     window.addEventListener('blur', onBlur);
     window.addEventListener('mouseup', onWindowMouseUp);
-    window.addEventListener('keydown', onWindowKeyDown);
     window.addEventListener('keyup', onWindowKeyUp);
     window.addEventListener('mousemove', onWindowMouseMove);
 
@@ -612,7 +589,6 @@ function App() {
       document.removeEventListener('pointerlockchange', onPointerLockChange);
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('mouseup', onWindowMouseUp);
-      window.removeEventListener('keydown', onWindowKeyDown);
       window.removeEventListener('keyup', onWindowKeyUp);
       window.removeEventListener('mousemove', onWindowMouseMove);
       runtime.releaseAll();
@@ -630,46 +606,16 @@ function App() {
   // ==========================================
 
   useEffect(() => {
-    const syncDisplay = () => {
-      window.androidDesk?.getDisplayInfo?.().then(info => {
-        if (info?.displayFrequency) {
-          setMonitorHz(Number(info.displayFrequency) || 60);
-        }
-      }).catch(() => {});
-    };
-    syncDisplay();
-    window.addEventListener('focus', syncDisplay);
-    window.addEventListener('resize', syncDisplay);
-    return () => {
-      window.removeEventListener('focus', syncDisplay);
-      window.removeEventListener('resize', syncDisplay);
-    };
-  }, []);
-
-  useEffect(() => {
     if (!mirroring || !selectedSerial) {
       setStreamActive(false);
-      setTransportStatus('Disconnected');
-      setStreamMetrics({
-        streamFps: 0,
-        renderHz: 0,
-        decodeMs: 0,
-        renderMs: 0,
-        queueDepth: 0,
-        droppedFrames: 0,
-        decoderErrors: 0,
-        latencyMs: 0,
-        hwAccel: 'Probing'
-      });
+      setStreamMetrics({ streamFps: 0, renderHz: 0 });
       return;
     }
 
     if (mirrorMode === 'stream') {
       let active = true;
-      let reconnectTimer = 0;
       setMirrorError('');
       setFrame('');
-      setTransportStatus(reconnectNonce > 0 ? 'Reconnecting' : 'Connecting');
 
       const audioEngine = new StreamAudioEngine();
       audioEngine.setMuted(audioMuted);
@@ -679,11 +625,7 @@ function App() {
       const unsubClosed = window.androidDesk.onStreamClosed?.(payload => {
         if (active && payload?.serial === selectedSerial) {
           setStreamActive(false);
-          setTransportStatus('Reconnecting');
-          setMirrorError(`Stream interrupted (${payload.reason || 'closed'}). Reconnectingâ€¦`);
-          reconnectTimer = setTimeout(() => {
-            if (active) setReconnectNonce(n => n + 1);
-          }, 900);
+          setMirrorError(`Stream ended (${payload.reason || 'closed'}).`);
         }
       });
 
@@ -696,11 +638,11 @@ function App() {
       const startTimer = setTimeout(() => {
         if (!active) return;
         const streamBitRate =
-          streamResolution === 1280
-            ? 8_000_000
-            : streamResolution === 1920
-              ? 14_000_000
-              : 20_000_000;
+          streamResolution === 960
+            ? 6_000_000
+            : streamResolution === 1280
+              ? 8_000_000
+              : 12_000_000;
         window.androidDesk
           .startStream(selectedSerial, {
             maxFps: mirrorFps,
@@ -714,13 +656,11 @@ function App() {
               setDeviceScreenSize({ width: info.screenWidth, height: info.screenHeight });
             }
             setStreamActive(true);
-            setTransportStatus('Connected');
             setMirrorError('');
           })
           .catch(error => {
             if (!active) return;
             setStreamActive(false);
-            setTransportStatus('Error');
             setMirrorError(error?.message || 'H.264 stream failed; switching to PNG fallback.');
             setMirrorMode('png');
           });
@@ -729,7 +669,6 @@ function App() {
       return () => {
         active = false;
         clearTimeout(startTimer);
-        clearTimeout(reconnectTimer);
         setStreamActive(false);
         unsubClosed?.();
         unsubAudio?.();
@@ -780,7 +719,7 @@ function App() {
       clearInterval(timer);
       inFlight.current = false;
     };
-  }, [mirroring, selectedSerial, mirrorMode, mirrorFps, streamResolution, reconnectNonce]);
+  }, [mirroring, selectedSerial, mirrorMode, mirrorFps, streamResolution]);
 
   // ==========================================
   // MOUSE COORDINATE CONVERSION
@@ -1184,7 +1123,7 @@ function App() {
       const matchedProfile = keymapProfiles.find(p => p.packageName === packageName);
       if (matchedProfile) {
         setActiveProfileId(matchedProfile.id);
-        setNotice(`Launch requested: ${packageName} Ã‚Â· Loaded keymap "${matchedProfile.name}"`);
+        setNotice(`Launch requested: ${packageName} · Loaded keymap "${matchedProfile.name}"`);
       } else {
         setNotice(`Launch requested: ${packageName}`);
       }
@@ -1488,63 +1427,56 @@ function App() {
 
         <div className="nav-label">WORKSPACE</div>
 
-        <button
-          className={`nav-item ${activePage === 'overview' ? 'active' : ''}`}
-          onClick={() => setActivePage('overview')}
-        >
-          <span className="nav-icon-chip chip-cyan"><AppWindow size={16} /></span>
-          <span className="nav-copy">
-            <strong>Overview</strong>
-            <small>Mirror &amp; live status</small>
-          </span>
-          {activePage === 'overview' && <span className="nav-dot" />}
+        <button className="nav-item active">
+          <AppWindow size={18} />
+          Overview
+          <span className="nav-dot" />
         </button>
 
         <button
-          className={`nav-item ${activePage === 'devices' ? 'active' : ''}`}
-          onClick={() => setActivePage('devices')}
+          className="nav-item"
+          onClick={() =>
+            document.getElementById('devices')?.scrollIntoView({
+              behavior: 'smooth'
+            })
+          }
         >
-          <span className="nav-icon-chip chip-indigo"><Smartphone size={16} /></span>
-          <span className="nav-copy">
-            <strong>Devices</strong>
-            <small>USB &amp; Wi-Fi phones</small>
-          </span>
-          {activePage === 'devices' && <span className="nav-dot" />}
+          <Smartphone size={18} />
+          Devices
         </button>
 
         <button
-          className={`nav-item ${activePage === 'apps' ? 'active' : ''}`}
-          onClick={() => setActivePage('apps')}
+          className="nav-item"
+          onClick={() =>
+            document.getElementById('app-management')?.scrollIntoView({ behavior: 'smooth' })
+          }
         >
-          <span className="nav-icon-chip chip-emerald"><Download size={16} /></span>
-          <span className="nav-copy">
-            <strong>App management</strong>
-            <small>APKs &amp; installed apps</small>
-          </span>
-          {activePage === 'apps' && <span className="nav-dot" />}
+          <Download size={18} />
+          App management
         </button>
 
         <button
-          className={`nav-item ${activePage === 'instances' ? 'active' : ''}`}
-          onClick={() => setActivePage('instances')}
+          className="nav-item"
+          onClick={() =>
+            document.getElementById('instances')?.scrollIntoView({
+              behavior: 'smooth'
+            })
+          }
         >
-          <span className="nav-icon-chip chip-amber"><Monitor size={16} /></span>
-          <span className="nav-copy">
-            <strong>Virtual devices</strong>
-            <small>Android AVD emulators</small>
-          </span>
-          {activePage === 'instances' && <span className="nav-dot" />}
+          <Monitor size={18} />
+          Virtual devices
         </button>
 
         <button
-          className={`nav-item ${activePage === 'controls' ? 'active' : ''}`}
-          onClick={() => setActivePage('controls')}
+          className="nav-item"
+          onClick={() =>
+            document.getElementById('game-controls')?.scrollIntoView({
+              behavior: 'smooth'
+            })
+          }
         >
-          <span className="nav-icon-chip chip-pink"><Gamepad2 size={16} /></span>
-          <span className="nav-copy">
-            <strong>Game controls</strong>
-            <small>Keymaps &amp; Free Look</small>
-          </span>
+          <Gamepad2 size={18} />
+          Game controls
           {keymapMode !== 'off' && (
             <span className="pill good" style={{ marginLeft: 'auto', fontSize: 8, padding: '2px 5px' }}>
               {keymapMode === 'play' ? 'PLAY' : 'EDIT'}
@@ -1558,26 +1490,21 @@ function App() {
           className="nav-item"
           onClick={() => window.androidDesk.openSdkManager()}
         >
-          <span className="nav-icon-chip chip-slate"><FolderOpen size={16} /></span>
-          <span className="nav-copy">
-            <strong>SDK location</strong>
-            <small>Open Android tools</small>
-          </span>
+          <FolderOpen size={18} />
+          SDK location
         </button>
 
         <button
-          className={`nav-item ${activePage === 'performance' ? 'active' : ''}`}
+          className="nav-item"
           onClick={() => {
-            setActivePage('performance');
             handleSampleTelemetry();
+            document.getElementById('performance')?.scrollIntoView({
+              behavior: 'smooth'
+            });
           }}
         >
-          <span className="nav-icon-chip chip-violet"><Cpu size={16} /></span>
-          <span className="nav-copy">
-            <strong>Performance</strong>
-            <small>FPS, CPU &amp; battery</small>
-          </span>
-          {activePage === 'performance' && <span className="nav-dot" />}
+          <Cpu size={18} />
+          Performance
         </button>
 
         <div className="sidebar-bottom">
@@ -1645,15 +1572,7 @@ function App() {
       <main className="main-area">
         <header className="topbar">
           <div className="breadcrumbs">
-            EmuDesk <ChevronRight size={14} />{' '}
-            <b>
-              {activePage === 'overview' && 'Mirroring & Overview'}
-              {activePage === 'devices' && 'Devices'}
-              {activePage === 'apps' && 'App management'}
-              {activePage === 'instances' && 'Virtual devices'}
-              {activePage === 'controls' && 'Game controls'}
-              {activePage === 'performance' && 'Performance'}
-            </b>
+            EmuDesk <ChevronRight size={14} /> <b>Mirroring &amp; Controls</b>
           </div>
 
           <div className="top-actions">
@@ -1667,7 +1586,7 @@ function App() {
                 title={`Download and install EmuDesk v${updateInfo.latestVersion}`}
               >
                 <ArrowDownToLine size={14} />
-                {updatingApp ? 'UpdatingÃ¢â‚¬Â¦' : `Update v${updateInfo.latestVersion}`}
+                {updatingApp ? 'Updating…' : `Update v${updateInfo.latestVersion}`}
               </button>
             ) : (
               <button
@@ -1702,25 +1621,16 @@ function App() {
         </header>
 
         <div className="content">
-          <div className={activePage === 'overview' ? '' : 'page-hidden'}>
-          <section className="welcome-row hero-banner-card">
-            <div className="hero-banner-copy">
+          <section className="welcome-row">
+            <div>
               <div className="eyebrow">ANDROID SCREEN MIRRORING &amp; GAMING</div>
 
-              <h1>
-                Welcome to <span className="hero-gold">EmuDesk</span>
-              </h1>
+              <h1>Your Android screen, on your PC.</h1>
 
               <p>
                 Connect your Android device, mirror its screen and configure
                 keyboard and mouse controls for supported games.
               </p>
-
-              <div className="hero-feature-pills">
-                <span className="hero-pill">Ultra Fast</span>
-                <span className="hero-pill">Low Latency</span>
-                <span className="hero-pill">High Performance</span>
-              </div>
             </div>
           </section>
 
@@ -1734,48 +1644,6 @@ function App() {
               </button>
             </div>
           )}
-
-          <section className="quick-options-grid" aria-label="Workspace options">
-            <button type="button" className="quick-option-card" onClick={() => setActivePage('devices')}>
-              <span className="quick-option-icon chip-indigo"><Smartphone size={18} /></span>
-              <span className="quick-option-text">
-                <strong>Devices</strong>
-                <span>Manage USB &amp; Wi-Fi ADB devices</span>
-              </span>
-              <ChevronRight size={15} className="quick-option-arrow" />
-            </button>
-
-            <button
-              type="button"
-              className="quick-option-card"
-              onClick={() => document.getElementById('mirroring')?.scrollIntoView({ behavior: 'smooth' })}
-            >
-              <span className="quick-option-icon chip-cyan"><AppWindow size={18} /></span>
-              <span className="quick-option-text">
-                <strong>Screen Mirroring</strong>
-                <span>Mirror phone &amp; boost audio</span>
-              </span>
-              <ChevronRight size={15} className="quick-option-arrow" />
-            </button>
-
-            <button type="button" className="quick-option-card" onClick={() => setActivePage('controls')}>
-              <span className="quick-option-icon chip-pink"><Gamepad2 size={18} /></span>
-              <span className="quick-option-text">
-                <strong>Game Controls</strong>
-                <span>Configure keymaps &amp; Free Look</span>
-              </span>
-              <ChevronRight size={15} className="quick-option-arrow" />
-            </button>
-
-            <button type="button" className="quick-option-card" onClick={() => setActivePage('apps')}>
-              <span className="quick-option-icon chip-emerald"><Download size={18} /></span>
-              <span className="quick-option-text">
-                <strong>App Management</strong>
-                <span>Install APKs &amp; launch apps</span>
-              </span>
-              <ChevronRight size={15} className="quick-option-arrow" />
-            </button>
-          </section>
 
           <section className="stats-grid">
             <div className="stat-card">
@@ -1800,7 +1668,7 @@ function App() {
               <small>
                 {mirroring
                   ? mirrorMode === 'stream'
-                    ? `${streamMetrics.streamFps} FPS Ã‚Â· ${streamMetrics.renderHz} Hz`
+                    ? `${streamMetrics.streamFps} FPS · ${streamMetrics.renderHz} Hz`
                     : 'PNG fallback active'
                   : 'No active session'}
               </small>
@@ -1907,7 +1775,7 @@ function App() {
                     title="Open a separate native scrcpy window"
                   >
                     <Play size={15} />
-                    {scrcpyBusy ? 'StartingÃ¢â‚¬Â¦' : 'Open scrcpy'}
+                    {scrcpyBusy ? 'Starting…' : 'Open scrcpy'}
                   </button>
                 ) : (
                   <button
@@ -1917,7 +1785,7 @@ function App() {
                     title="Close the scrcpy window without stopping the emulator"
                   >
                     <Square size={14} />
-                    {scrcpyBusy ? 'StoppingÃ¢â‚¬Â¦' : 'Stop scrcpy'}
+                    {scrcpyBusy ? 'Stopping…' : 'Stop scrcpy'}
                   </button>
                 )}
 
@@ -1966,7 +1834,7 @@ function App() {
                 <strong>
                   {mirroring
                     ? mirrorMode === 'stream'
-                      ? `Streaming (${streamMetrics.streamFps}/${mirrorFps} FPS Â· ${monitorHz} Hz monitor)`
+                      ? `Streaming (${streamMetrics.streamFps} FPS · ${streamMetrics.renderHz} Hz)`
                       : 'PNG Fallback active'
                     : 'Mirroring stopped'}
                 </strong>
@@ -2023,40 +1891,31 @@ function App() {
 
                   <select
                     className="mirror-select"
-                    style={{ height: 29, minWidth: 92, fontSize: 10 }}
+                    style={{ height: 29, minWidth: 102, fontSize: 10 }}
                     value={mirrorFps}
                     onChange={event => setMirrorFps(Number(event.target.value))}
-                    title="Target Android streaming FPS (60 / 90 / 120 FPS)"
+                    title="Target FPS / refresh cap"
                   >
                     <option value={60}>60 FPS</option>
                     <option value={90}>90 FPS</option>
                     <option value={120}>120 FPS</option>
+                    <option value={144}>144 Hz</option>
+                    <option value={164}>164 Hz</option>
                   </select>
 
                   {mirrorMode === 'stream' && (
                     <select
                       className="mirror-select"
-                      style={{ height: 29, minWidth: 88, fontSize: 10 }}
+                      style={{ height: 29, minWidth: 84, fontSize: 10 }}
                       value={streamResolution}
                       onChange={event => setStreamResolution(Number(event.target.value))}
-                      title="Stream resolution (independent from FPS)"
+                      title="Stream resolution cap (lower encodes faster at 120-164Hz)"
                     >
-                      <option value={1280}>720p</option>
-                      <option value={1920}>1080p</option>
-                      <option value={2560}>1440p</option>
+                      <option value={960}>960p</option>
+                      <option value={1280}>1280p</option>
+                      <option value={1920}>1920p</option>
                       <option value={0}>Native</option>
                     </select>
-                  )}
-
-                  {mirrorMode === 'stream' && (
-                    <button
-                      type="button"
-                      className="mirror-size-btn"
-                      onClick={() => setShowPerfHud(v => !v)}
-                      title="Toggle real-time Performance Monitoring HUD"
-                    >
-                      {showPerfHud ? 'Hide HUD' : 'Perf HUD'}
-                    </button>
                   )}
 
                   {keymapMode !== 'off' && (
@@ -2315,40 +2174,22 @@ function App() {
                   {mirroring
                     ? keymapMode === 'play'
                       ? aimLocked
-                        ? 'FPS Mouse Aim LOCKED Ã‚Â· Press lock key or Esc to release mouse Ã‚Â· WASD/keys active'
-                        : 'Play mode active Ã‚Â· Click screen to focus Ã‚Â· Use mapped keys or press aim lock key'
+                        ? 'FPS Mouse Aim LOCKED · Press lock key or Esc to release mouse · WASD/keys active'
+                        : 'Play mode active · Click screen to focus · Use mapped keys or press aim lock key'
                       : keymapMode === 'edit'
-                        ? 'Edit mode Ã‚Â· Drag mapped badges on screen or click a control below to configure'
-                        : 'Click screen to focus Ã‚Â· Type to enter text Ã‚Â· Drag to swipe'
+                        ? 'Edit mode · Drag mapped badges on screen or click a control below to configure'
+                        : 'Click screen to focus · Type to enter text · Drag to swipe'
                     : 'Ready to connect'}
                 </span>
 
-                {mirroring && mirrorMode === 'stream' && showPerfHud && (
-                <div className="perf-hud-strip" role="status" aria-label="Performance monitoring HUD">
-                  <span>Actual FPS: <b>{streamMetrics.streamFps}</b> / {mirrorFps}</span>
-                  <span>Monitor: <b>{monitorHz} Hz</b> (RAF {streamMetrics.renderHz} Hz)</span>
-                  <span>Decode: <b>{streamMetrics.decodeMs} ms</b></span>
-                  <span>Render: <b>{streamMetrics.renderMs} ms</b></span>
-                  <span>Queue: <b>{streamMetrics.queueDepth}</b></span>
-                  <span>Dropped: <b>{streamMetrics.droppedFrames}</b></span>
-                  <span>Errors: <b>{streamMetrics.decoderErrors}</b></span>
-                  <span>Latency: <b>{streamMetrics.latencyMs} ms</b></span>
-                  <span>Decoder: <b>{streamMetrics.hwAccel}</b></span>
-                  <span>Res: <b>{deviceScreenSize ? `${deviceScreenSize.width}Ã—${deviceScreenSize.height}` : 'â€”'}</b></span>
-                  <span>Transport: <b>{transportStatus}</b></span>
-                </div>
-              )}
-
-              {mirrorError && (
+                {mirrorError && (
                   <span className="mirror-error">{mirrorError}</span>
                 )}
               </div>
             </div>
           </section>
-          </div>
 
           {/* GAME CONTROLS & KEYMAPPING */}
-          <div className={activePage === 'controls' ? '' : 'page-hidden'}>
           <GameControlsPanel
             profiles={keymapProfiles}
             activeProfile={activeProfile}
@@ -2383,15 +2224,15 @@ function App() {
             onDeleteControl={handleDeleteControl}
             largeMirror={largeMirror}
             onToggleLargeMirror={() => {
-              setActivePage('overview');
               toggleLargeMirror();
+              document.getElementById('mirroring')?.scrollIntoView({ behavior: 'smooth' });
             }}
-            onJumpToMirror={() => setActivePage('overview')}
+            onJumpToMirror={() =>
+              document.getElementById('mirroring')?.scrollIntoView({ behavior: 'smooth' })
+            }
           />
-          </div>
 
           {/* PERFORMANCE & DIAGNOSTICS */}
-          <div className={activePage === 'performance' ? '' : 'page-hidden'}>
           <PerformancePanel
             selectedSerial={selectedSerial}
             telemetry={telemetry}
@@ -2401,10 +2242,8 @@ function App() {
             setEmulatorProfile={setEmulatorProfile}
             onRefresh={() => handleSampleTelemetry(selectedSerial)}
           />
-          </div>
 
           {/* VIRTUAL DEVICES */}
-          <div className={activePage === 'instances' ? '' : 'page-hidden'}>
           <section className="section" id="instances">
             <div className="section-heading">
               <div>
@@ -2463,7 +2302,7 @@ function App() {
                   {systemImages.length ? (
                     systemImages.map(img => (
                       <option key={img.packageName} value={img.packageName}>
-                        {img.api} Ã‚Â· {img.tag} ({img.abi})
+                        {img.api} · {img.tag} ({img.abi})
                       </option>
                     ))
                   ) : (
@@ -2486,7 +2325,7 @@ function App() {
                   className="primary-btn"
                   disabled={avdBusy || !systemImages.length}
                 >
-                  {avdBusy ? 'CreatingÃ¢â‚¬Â¦' : 'Create AVD'}
+                  {avdBusy ? 'Creating…' : 'Create AVD'}
                 </button>
               </form>
             )}
@@ -2501,7 +2340,7 @@ function App() {
 
                     <div className="device-info">
                       <strong>{name}</strong>
-                      <span>Android Virtual Device Ã‚Â· Local profile</span>
+                      <span>Android Virtual Device · Local profile</span>
                     </div>
 
                     <div className="device-state">
@@ -2515,7 +2354,7 @@ function App() {
                       onClick={() =>
                         action(
                           () => window.androidDesk.startEmulator(name, emulatorProfile),
-                          `Starting ${name} (${emulatorProfile})Ã¢â‚¬Â¦`
+                          `Starting ${name} (${emulatorProfile})…`
                         )
                       }
                     >
@@ -2566,10 +2405,8 @@ function App() {
               )}
             </div>
           </section>
-          </div>
 
           {/* CONNECTED DEVICES */}
-          <div className={activePage === 'devices' ? '' : 'page-hidden'}>
           <section className="section" id="devices">
             <div className="section-heading">
               <div>
@@ -2815,10 +2652,8 @@ function App() {
               </table>
             </div>
           </section>
-          </div>
 
           {/* APP MANAGEMENT */}
-          <div className={activePage === 'apps' ? '' : 'page-hidden'}>
           <section className="section" id="app-management">
             <div className="section-heading">
               <div>
@@ -2832,7 +2667,7 @@ function App() {
                   onClick={() => handleLoadApps(selectedSerial)}
                 >
                   <RefreshCw size={15} />
-                  {appsBusy ? 'LoadingÃ¢â‚¬Â¦' : 'Refresh apps'}
+                  {appsBusy ? 'Loading…' : 'Refresh apps'}
                 </button>
                 <button
                   className="primary-btn"
@@ -2875,14 +2710,14 @@ function App() {
                 <option value="">Select connected device</option>
                 {availableDevices.map(device => (
                   <option key={device.serial} value={device.serial}>
-                    {getDeviceModel(device)} Ã¢â‚¬â€ {device.serial}
+                    {getDeviceModel(device)} — {device.serial}
                   </option>
                 ))}
               </select>
               <input
                 value={appsQuery}
                 onChange={event => setAppsQuery(event.target.value)}
-                placeholder="Search app or package nameÃ¢â‚¬Â¦"
+                placeholder="Search app or package name…"
                 style={{ flex: 1, minWidth: 200, maxWidth: 360, padding: '9px 12px', border: '1px solid #dce3ed', borderRadius: 9 }}
               />
             </div>
@@ -2921,7 +2756,7 @@ function App() {
                   )) : (
                     <tr><td colSpan="3">
                       <div className="table-empty">
-                        {appsBusy ? 'Loading installed appsÃ¢â‚¬Â¦' : appsSerial ? 'No matching user-installed apps. System apps are not included.' : 'Select a connected device, then click Refresh apps.'}
+                        {appsBusy ? 'Loading installed apps…' : appsSerial ? 'No matching user-installed apps. System apps are not included.' : 'Select a connected device, then click Refresh apps.'}
                       </div>
                     </td></tr>
                   )}
@@ -2932,10 +2767,8 @@ function App() {
               This list shows user-installed apps only. Uninstall requires confirmation and removes the selected app from the chosen device.
             </p>
           </section>
-          </div>
 
           {/* ACTIVITY LOG */}
-          <div className={activePage === 'overview' ? '' : 'page-hidden'}>
           <section className="section activity-section">
             <div className="section-heading">
               <div>
@@ -2973,12 +2806,11 @@ function App() {
             EMUDESK
 
             <span>
-              Independent community project Ã‚Â· Not affiliated with Google or BlueStacks
+              Independent community project · Not affiliated with Google or BlueStacks
             </span>
 
-            <span>v0.2.21</span>
+            <span>v0.1.0 · Early development</span>
           </footer>
-          </div>
         </div>
       </main>
     </div>
@@ -2990,9 +2822,3 @@ createRoot(document.getElementById('root')).render(
     <App />
   </React.StrictMode>
 );
-
-
-
-
-
-
