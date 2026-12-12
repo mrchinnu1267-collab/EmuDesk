@@ -2480,4 +2480,120 @@ body,
   .quick-options-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .ux-action-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ux-action-row {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.ux-white-card {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 15px 16px;
+  color: #0f172a;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.25);
+}
+
+.ux-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font: 700 13.5px Manrope, sans-serif;
+  color: #0f172a;
+}
+
+.ux-title-icon {
+  color: #eab308;
+}
+
+.ux-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ux-action-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 13px 8px;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #0f172a;
+  font: 600 11px 'DM Sans', sans-serif;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.ux-action-tile:hover {
+  transform: translateY(-1px);
+  border-color: #facc15;
+}
+
+.ux-action-tile.primary {
+  background: #facc15;
+  border-color: #fde047;
+  color: #0b0d12;
+  font-weight: 700;
+  box-shadow: 0 6px 18px rgba(250, 204, 21, 0.35);
+}
+
+.ux-device-status-body {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+}
+
+.ux-device-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: #f1f5f9;
+  color: #0f172a;
+  flex-shrink: 0;
+}
+
+.ux-device-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.ux-device-meta strong {
+  display: block;
+  font-size: 12.5px;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ux-device-meta span {
+  display: block;
+  font-size: 10.5px;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.ux-scan-btn {
+  border-radius: 999px;
+  padding: 0 14px;
+  height: 34px;
+  flex-shrink: 0;
 }

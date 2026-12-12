@@ -1705,7 +1705,14 @@ function App() {
           <div className={activePage === 'overview' ? '' : 'page-hidden'}>
           <section className="welcome-row hero-banner-card">
             <div className="hero-banner-copy">
-              <div className="eyebrow">ANDROID SCREEN MIRRORING &amp; GAMING</div>
+              <div className="eyebrow">
+                {(() => {
+                  const h = new Date().getHours();
+                  const greet = h < 12 ? 'Good Morning' : h < 17 ? 'Good Afternoon' : 'Good Evening';
+                  const who = userState.activeUser?.name || 'Player';
+                  return `${greet}, ${who}`;
+                })()}
+              </div>
 
               <h1>
                 Welcome to <span className="hero-gold">EmuDesk</span>
@@ -1775,6 +1782,88 @@ function App() {
               </span>
               <ChevronRight size={15} className="quick-option-arrow" />
             </button>
+          </section>
+
+          <section className="ux-action-row" aria-label="Quick actions and device status">
+            <div className="ux-white-card">
+              <div className="ux-card-title">
+                <Activity size={16} className="ux-title-icon" />
+                <strong>Quick Actions</strong>
+              </div>
+              <div className="ux-actions-grid">
+                <button
+                  type="button"
+                  className="ux-action-tile primary"
+                  onClick={() => {
+                    if (mirroring) {
+                      setMirroring(false);
+                    } else if (selectedSerial || availableDevices[0]?.serial) {
+                      if (!selectedSerial && availableDevices[0]?.serial) {
+                        setSelectedSerial(availableDevices[0].serial);
+                      }
+                      setMirroring(true);
+                      document.getElementById('mirroring')?.scrollIntoView({ behavior: 'smooth' });
+                    } else {
+                      refresh();
+                      setNotice('Connect an Android device with USB debugging enabled first.');
+                    }
+                  }}
+                >
+                  {mirroring ? <Square size={18} /> : <Play size={18} />}
+                  <span>{mirroring ? 'Stop Mirroring' : 'Start Mirroring'}</span>
+                </button>
+
+                <button type="button" className="ux-action-tile" onClick={() => setActivePage('controls')}>
+                  <Gamepad2 size={18} />
+                  <span>Game Controls</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="ux-action-tile"
+                  onClick={() => {
+                    setActivePage('controls');
+                    handleCreateProfile();
+                  }}
+                >
+                  <Plus size={18} />
+                  <span>Create Profile</span>
+                </button>
+
+                <button type="button" className="ux-action-tile" onClick={() => window.androidDesk.openSdkManager()}>
+                  <FolderOpen size={18} />
+                  <span>Open Tools</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="ux-white-card">
+              <div className="ux-card-title">
+                <Smartphone size={16} className="ux-title-icon" />
+                <strong>Device Status</strong>
+              </div>
+              <div className="ux-device-status-body">
+                <div className="ux-device-icon">
+                  <Smartphone size={22} />
+                </div>
+                <div className="ux-device-meta">
+                  <strong>
+                    {availableDevices[0]
+                      ? `${getDeviceModel(availableDevices[0])} (${availableDevices[0].serial})`
+                      : 'No Device Connected'}
+                  </strong>
+                  <span>
+                    {availableDevices[0]
+                      ? `${availableDevices.length} device(s) ready via ${getDeviceType(availableDevices[0])}`
+                      : 'Connect your Android device via USB (ADB)'}
+                  </span>
+                </div>
+                <button type="button" className="primary-btn ux-scan-btn" onClick={refresh} disabled={busy}>
+                  <RefreshCw size={14} className={busy ? 'spin' : ''} />
+                  {busy ? 'Scanning…' : 'Scan Devices'}
+                </button>
+              </div>
+            </div>
           </section>
 
           <section className="stats-grid">
@@ -2976,7 +3065,7 @@ function App() {
               Independent community project Ã‚Â· Not affiliated with Google or BlueStacks
             </span>
 
-            <span>v0.2.21</span>
+            <span>v0.2.22</span>
           </footer>
           </div>
         </div>
@@ -2990,6 +3079,7 @@ createRoot(document.getElementById('root')).render(
     <App />
   </React.StrictMode>
 );
+
 
 
 
