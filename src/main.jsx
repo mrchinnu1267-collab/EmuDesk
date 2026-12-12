@@ -1,4 +1,4 @@
-
+﻿
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
@@ -23,7 +23,7 @@ function App() {
     ready: false,
     avds: [],
     devices: [],
-    message: 'Checking Android SDK…'
+    message: 'Checking Android SDKâ€¦'
   });
 
   const [logs, setLogs] = useState([]);
@@ -1133,7 +1133,7 @@ function App() {
       const matchedProfile = keymapProfiles.find(p => p.packageName === packageName);
       if (matchedProfile) {
         setActiveProfileId(matchedProfile.id);
-        setNotice(`Launch requested: ${packageName} · Loaded keymap "${matchedProfile.name}"`);
+        setNotice(`Launch requested: ${packageName} Â· Loaded keymap "${matchedProfile.name}"`);
       } else {
         setNotice(`Launch requested: ${packageName}`);
       }
@@ -1616,7 +1616,7 @@ function App() {
                 title={`Download and install EmuDesk v${updateInfo.latestVersion}`}
               >
                 <ArrowDownToLine size={14} />
-                {updatingApp ? 'Updating…' : `Update v${updateInfo.latestVersion}`}
+                {updatingApp ? 'Updatingâ€¦' : `Update v${updateInfo.latestVersion}`}
               </button>
             ) : (
               <button
@@ -1652,16 +1652,24 @@ function App() {
 
         <div className="content">
           <div className={activePage === 'overview' ? '' : 'page-hidden'}>
-          <section className="welcome-row">
-            <div>
+          <section className="welcome-row hero-banner-card">
+            <div className="hero-banner-copy">
               <div className="eyebrow">ANDROID SCREEN MIRRORING &amp; GAMING</div>
 
-              <h1>Your Android screen, on your PC.</h1>
+              <h1>
+                Welcome to <span className="hero-gold">EmuDesk</span>
+              </h1>
 
               <p>
                 Connect your Android device, mirror its screen and configure
                 keyboard and mouse controls for supported games.
               </p>
+
+              <div className="hero-feature-pills">
+                <span className="hero-pill">Ultra Fast</span>
+                <span className="hero-pill">Low Latency</span>
+                <span className="hero-pill">High Performance</span>
+              </div>
             </div>
           </section>
 
@@ -1741,7 +1749,7 @@ function App() {
               <small>
                 {mirroring
                   ? mirrorMode === 'stream'
-                    ? `${streamMetrics.streamFps} FPS · ${streamMetrics.renderHz} Hz`
+                    ? `${streamMetrics.streamFps} FPS Â· ${streamMetrics.renderHz} Hz`
                     : 'PNG fallback active'
                   : 'No active session'}
               </small>
@@ -1848,7 +1856,7 @@ function App() {
                     title="Open a separate native scrcpy window"
                   >
                     <Play size={15} />
-                    {scrcpyBusy ? 'Starting…' : 'Open scrcpy'}
+                    {scrcpyBusy ? 'Startingâ€¦' : 'Open scrcpy'}
                   </button>
                 ) : (
                   <button
@@ -1858,7 +1866,7 @@ function App() {
                     title="Close the scrcpy window without stopping the emulator"
                   >
                     <Square size={14} />
-                    {scrcpyBusy ? 'Stopping…' : 'Stop scrcpy'}
+                    {scrcpyBusy ? 'Stoppingâ€¦' : 'Stop scrcpy'}
                   </button>
                 )}
 
@@ -1907,7 +1915,7 @@ function App() {
                 <strong>
                   {mirroring
                     ? mirrorMode === 'stream'
-                      ? `Streaming (${streamMetrics.streamFps} FPS · ${streamMetrics.renderHz} Hz)`
+                      ? `Streaming (${streamMetrics.streamFps} FPS Â· ${streamMetrics.renderHz} Hz)`
                       : 'PNG Fallback active'
                     : 'Mirroring stopped'}
                 </strong>
@@ -2247,11 +2255,11 @@ function App() {
                   {mirroring
                     ? keymapMode === 'play'
                       ? aimLocked
-                        ? 'FPS Mouse Aim LOCKED · Press lock key or Esc to release mouse · WASD/keys active'
-                        : 'Play mode active · Click screen to focus · Use mapped keys or press aim lock key'
+                        ? 'FPS Mouse Aim LOCKED Â· Press lock key or Esc to release mouse Â· WASD/keys active'
+                        : 'Play mode active Â· Click screen to focus Â· Use mapped keys or press aim lock key'
                       : keymapMode === 'edit'
-                        ? 'Edit mode · Drag mapped badges on screen or click a control below to configure'
-                        : 'Click screen to focus · Type to enter text · Drag to swipe'
+                        ? 'Edit mode Â· Drag mapped badges on screen or click a control below to configure'
+                        : 'Click screen to focus Â· Type to enter text Â· Drag to swipe'
                     : 'Ready to connect'}
                 </span>
 
@@ -2379,7 +2387,7 @@ function App() {
                   {systemImages.length ? (
                     systemImages.map(img => (
                       <option key={img.packageName} value={img.packageName}>
-                        {img.api} · {img.tag} ({img.abi})
+                        {img.api} Â· {img.tag} ({img.abi})
                       </option>
                     ))
                   ) : (
@@ -2402,7 +2410,7 @@ function App() {
                   className="primary-btn"
                   disabled={avdBusy || !systemImages.length}
                 >
-                  {avdBusy ? 'Creating…' : 'Create AVD'}
+                  {avdBusy ? 'Creatingâ€¦' : 'Create AVD'}
                 </button>
               </form>
             )}
@@ -2417,7 +2425,7 @@ function App() {
 
                     <div className="device-info">
                       <strong>{name}</strong>
-                      <span>Android Virtual Device · Local profile</span>
+                      <span>Android Virtual Device Â· Local profile</span>
                     </div>
 
                     <div className="device-state">
@@ -2431,7 +2439,7 @@ function App() {
                       onClick={() =>
                         action(
                           () => window.androidDesk.startEmulator(name, emulatorProfile),
-                          `Starting ${name} (${emulatorProfile})…`
+                          `Starting ${name} (${emulatorProfile})â€¦`
                         )
                       }
                     >
@@ -2748,7 +2756,7 @@ function App() {
                   onClick={() => handleLoadApps(selectedSerial)}
                 >
                   <RefreshCw size={15} />
-                  {appsBusy ? 'Loading…' : 'Refresh apps'}
+                  {appsBusy ? 'Loadingâ€¦' : 'Refresh apps'}
                 </button>
                 <button
                   className="primary-btn"
@@ -2791,14 +2799,14 @@ function App() {
                 <option value="">Select connected device</option>
                 {availableDevices.map(device => (
                   <option key={device.serial} value={device.serial}>
-                    {getDeviceModel(device)} — {device.serial}
+                    {getDeviceModel(device)} â€” {device.serial}
                   </option>
                 ))}
               </select>
               <input
                 value={appsQuery}
                 onChange={event => setAppsQuery(event.target.value)}
-                placeholder="Search app or package name…"
+                placeholder="Search app or package nameâ€¦"
                 style={{ flex: 1, minWidth: 200, maxWidth: 360, padding: '9px 12px', border: '1px solid #dce3ed', borderRadius: 9 }}
               />
             </div>
@@ -2837,7 +2845,7 @@ function App() {
                   )) : (
                     <tr><td colSpan="3">
                       <div className="table-empty">
-                        {appsBusy ? 'Loading installed apps…' : appsSerial ? 'No matching user-installed apps. System apps are not included.' : 'Select a connected device, then click Refresh apps.'}
+                        {appsBusy ? 'Loading installed appsâ€¦' : appsSerial ? 'No matching user-installed apps. System apps are not included.' : 'Select a connected device, then click Refresh apps.'}
                       </div>
                     </td></tr>
                   )}
@@ -2889,10 +2897,10 @@ function App() {
             EMUDESK
 
             <span>
-              Independent community project · Not affiliated with Google or BlueStacks
+              Independent community project Â· Not affiliated with Google or BlueStacks
             </span>
 
-            <span>v0.2.14</span>
+            <span>v0.2.16</span>
           </footer>
           </div>
         </div>
@@ -2906,3 +2914,4 @@ createRoot(document.getElementById('root')).render(
     <App />
   </React.StrictMode>
 );
+

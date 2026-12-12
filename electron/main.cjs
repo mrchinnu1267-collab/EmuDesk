@@ -1426,7 +1426,10 @@ ipcMain.handle('desk:install-update', async (_event, downloadUrl, assetName) => 
   log(`Update saved to ${destPath}. Launching installer...`);
   const openError = await shell.openPath(destPath);
   if (openError) {
-    throw new Error(`Could not launch installer: ${openError}`);
+    shell.showItemInFolder(destPath);
+    throw new Error(
+      `Update downloaded to ${destPath}, but Windows blocked launching it (${openError}). This usually happens when Smart App Control blocks an unsigned .exe.`
+    );
   }
   return { launched: true, path: destPath };
 });
