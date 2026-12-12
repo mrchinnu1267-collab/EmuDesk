@@ -2264,3 +2264,7 @@ body,
   background: rgba(9, 11, 16, 0.94);
   backdrop-filter: none;
 }
+
+.page-hidden {
+  display: none !important;
+}
