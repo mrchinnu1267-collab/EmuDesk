@@ -128,6 +128,9 @@ export default function StreamCanvas({
     let hwMode = 'prefer-hardware';
     let hwLabel = 'Hardware';
     let configureSeq = 0;
+    let isConfiguring = false;
+    let pendingKeyFrame = null;
+    let totalDecoded = 0;
 
     // Telemetry counters & EMAs
     let decodedInWindow = 0;
@@ -194,127 +197,8 @@ export default function StreamCanvas({
       renderMsEma = renderMsEma ? renderMsEma * 0.8 + dt * 0.2 : dt;
     };
 
-    const configureDecoderAsync = async (codec, forceReconfigure = false) => {
-      const targetCodec = avccConfig?.codec || codec || configuredCodecRef.current || 'avc1.640020';
-      if (
-        !forceReconfigure &&
-        decoderRef.current &&
-        configuredCodecRef.current === targetCodec &&
-        decoderRef.current.state === 'configured'
-      ) {
-        return;
-      }
-
-      const mySeq = ++configureSeq;
-      const baseCfg = {
-        codec: targetCodec,
-        optimizeForLatency: true
-      };
-      if (avccConfig?.description) {
-        baseCfg.description = avccConfig.description;
-      }
-
-      let chosenAccel = hwMode;
-      if (typeof window.VideoDecoder.isConfigSupported === 'function') {
-        try {
-          const check = await window.VideoDecoder.isConfigSupported({
-            ...baseCfg,
-            hardwareAcceleration: chosenAccel
-          });
-          if (!check?.supported && chosenAccel === 'prefer-hardware') {
-            chosenAccel = 'prefer-software';
-          }
-        } catch {
-          chosenAccel = 'prefer-software';
-        }
-      }
-
-      if (disposed || mySeq !== configureSeq) return;
-
-      if (decoderRef.current && decoderRef.current.state !== 'closed') {
-        try { decoderRef.current.close(); } catch { /* ignore */ }
-      }
-
-      hwLabel = chosenAccel === 'prefer-hardware' ? 'Hardware' : 'Software';
-
-      const decoder = new window.VideoDecoder({
-        output: frame => {
-          if (disposed) {
-            frame.close();
-            return;
-          }
-          decodedInWindow += 1;
-          const started = decodeStartMap.get(frame.timestamp);
-          if (started) {
-            decodeStartMap.delete(frame.timestamp);
-            const decMs = Math.max(0, performance.now() - started.perf);
-            decodeMsEma = decodeMsEma ? decodeMsEma * 0.8 + decMs * 0.2 : decMs;
-            if (started.emittedAt) {
-              const e2e = Math.max(0, Date.now() - started.emittedAt);
-              latencyMsEma = latencyMsEma ? latencyMsEma * 0.8 + e2e * 0.2 : e2e;
-            }
-          }
-          // Bounded 1-frame vsync mailbox: drop unrendered stale frame rather than buffering.
-          if (latestFrameRef.current) {
-            latestFrameRef.current.close();
-            droppedFrames += 1;
-          }
-          latestFrameRef.current = frame;
-        },
-        error: err => {
-          if (disposed) return;
-          decoderErrors += 1;
-          waitingForKeyRef.current = true;
-          // Automatic recovery: fall back to software decoder if hardware decoder errored.
-          if (hwMode === 'prefer-hardware') {
-            hwMode = 'prefer-software';
-            hwLabel = 'Software (fallback)';
-          }
-          onErrorRef.current?.(err?.message || 'H.264 video decoder error.');
-          configureDecoderAsync(configuredCodecRef.current, true);
-          requestLiveSync();
-        }
-      });
-
-      decoder.configure({
-        ...baseCfg,
-        hardwareAcceleration: chosenAccel
-      });
-
-      configuredCodecRef.current = targetCodec;
-      decoderRef.current = decoder;
-      waitingForKeyRef.current = true;
-    };
-
-    const unsubscribe = window.androidDesk.onStreamPacket?.(packet => {
-      if (disposed || !packet || packet.serial !== serial) return;
-      const bytes = packet.data instanceof Uint8Array ? packet.data : new Uint8Array(packet.data);
-
-      if (packet.isConfig) {
-        configPacketRef.current = bytes;
-        avccConfig = buildAvccDescription(bytes);
-        configureDecoderAsync(avccConfig?.codec || packet.codec, true);
-        return;
-      }
-
-      if (waitingForKeyRef.current && !packet.isKeyFrame) {
-        return;
-      }
-
-      if (!avccConfig && packet.isKeyFrame) {
-        const inlineAvcc = buildAvccDescription(bytes);
-        if (inlineAvcc) {
-          configPacketRef.current = bytes;
-          avccConfig = inlineAvcc;
-          configureDecoderAsync(inlineAvcc.codec, true);
-          return;
-        }
-      }
-
-      const decoder = decoderRef.current;
+    const submitChunk = (decoder, packet, bytes) => {
       if (!decoder || decoder.state !== 'configured') return;
-
-      // Safe backpressure: drop non-keyframe delta if decode queue backs up > 6 frames.
       if (decoder.decodeQueueSize >= 6 && !packet.isKeyFrame) {
         droppedFrames += 1;
         return;
@@ -370,6 +254,148 @@ export default function StreamCanvas({
         onErrorRef.current?.(err?.message || 'Unable to decode video frame.');
         requestLiveSync();
       }
+    };
+
+    const configureDecoderAsync = async (codec, forceReconfigure = false) => {
+      const targetCodec = avccConfig?.codec || codec || configuredCodecRef.current || 'avc1.640020';
+      if (
+        !forceReconfigure &&
+        decoderRef.current &&
+        configuredCodecRef.current === targetCodec &&
+        decoderRef.current.state === 'configured'
+      ) {
+        return;
+      }
+
+      isConfiguring = true;
+      const mySeq = ++configureSeq;
+      const baseCfg = {
+        codec: targetCodec,
+        optimizeForLatency: true
+      };
+      if (avccConfig?.description) {
+        baseCfg.description = avccConfig.description;
+      }
+
+      let chosenAccel = hwMode;
+      if (typeof window.VideoDecoder.isConfigSupported === 'function') {
+        try {
+          const check = await window.VideoDecoder.isConfigSupported({
+            ...baseCfg,
+            hardwareAcceleration: chosenAccel
+          });
+          if (!check?.supported && chosenAccel === 'prefer-hardware') {
+            chosenAccel = 'prefer-software';
+          }
+        } catch {
+          chosenAccel = 'prefer-software';
+        }
+      }
+
+      if (disposed || mySeq !== configureSeq) {
+        if (mySeq === configureSeq) isConfiguring = false;
+        return;
+      }
+
+      if (decoderRef.current && decoderRef.current.state !== 'closed') {
+        try { decoderRef.current.close(); } catch { /* ignore */ }
+      }
+
+      hwLabel = chosenAccel === 'prefer-hardware' ? 'Hardware' : 'Software';
+
+      const decoder = new window.VideoDecoder({
+        output: frame => {
+          if (disposed) {
+            frame.close();
+            return;
+          }
+          totalDecoded += 1;
+          decodedInWindow += 1;
+          const started = decodeStartMap.get(frame.timestamp);
+          if (started) {
+            decodeStartMap.delete(frame.timestamp);
+            const decMs = Math.max(0, performance.now() - started.perf);
+            decodeMsEma = decodeMsEma ? decodeMsEma * 0.8 + decMs * 0.2 : decMs;
+            if (started.emittedAt) {
+              const e2e = Math.max(0, Date.now() - started.emittedAt);
+              latencyMsEma = latencyMsEma ? latencyMsEma * 0.8 + e2e * 0.2 : e2e;
+            }
+          }
+          // Bounded 1-frame vsync mailbox: drop unrendered stale frame rather than buffering.
+          if (latestFrameRef.current) {
+            latestFrameRef.current.close();
+            droppedFrames += 1;
+          }
+          latestFrameRef.current = frame;
+        },
+        error: err => {
+          if (disposed) return;
+          decoderErrors += 1;
+          waitingForKeyRef.current = true;
+          // Automatic recovery: fall back to software decoder if hardware decoder errored.
+          if (hwMode === 'prefer-hardware') {
+            hwMode = 'prefer-software';
+            hwLabel = 'Software (fallback)';
+          }
+          onErrorRef.current?.(err?.message || 'H.264 video decoder error.');
+          configureDecoderAsync(configuredCodecRef.current, true);
+          requestLiveSync();
+        }
+      });
+
+      decoder.configure({
+        ...baseCfg,
+        hardwareAcceleration: chosenAccel
+      });
+
+      configuredCodecRef.current = targetCodec;
+      decoderRef.current = decoder;
+      waitingForKeyRef.current = true;
+      isConfiguring = false;
+
+      if (pendingKeyFrame) {
+        const queued = pendingKeyFrame;
+        pendingKeyFrame = null;
+        submitChunk(decoder, queued.packet, queued.bytes);
+      }
+    };
+
+    const unsubscribe = window.androidDesk.onStreamPacket?.(packet => {
+      if (disposed || !packet || packet.serial !== serial) return;
+      const bytes = packet.data instanceof Uint8Array ? packet.data : new Uint8Array(packet.data);
+
+      if (packet.isConfig) {
+        configPacketRef.current = bytes;
+        avccConfig = buildAvccDescription(bytes);
+        configureDecoderAsync(avccConfig?.codec || packet.codec, true);
+        return;
+      }
+
+      if (waitingForKeyRef.current && !packet.isKeyFrame) {
+        return;
+      }
+
+      if (!avccConfig && packet.isKeyFrame) {
+        const inlineAvcc = buildAvccDescription(bytes);
+        if (inlineAvcc) {
+          configPacketRef.current = bytes;
+          avccConfig = inlineAvcc;
+          pendingKeyFrame = { packet, bytes };
+          configureDecoderAsync(inlineAvcc.codec, true);
+          return;
+        }
+      }
+
+      if (isConfiguring) {
+        if (packet.isKeyFrame) {
+          pendingKeyFrame = { packet, bytes };
+        }
+        return;
+      }
+
+      const decoder = decoderRef.current;
+      if (!decoder || decoder.state !== 'configured') return;
+      submitChunk(decoder, packet, bytes);
     });
 
     let rafId = 0;
@@ -386,6 +412,9 @@ export default function StreamCanvas({
     rafId = requestAnimationFrame(renderLoop);
 
     const statsTimer = setInterval(() => {
+      if (totalDecoded === 0 && !isConfiguring && decoderRef.current?.state === 'configured') {
+        requestLiveSync();
+      }
       onMetricsRef.current?.({
         streamFps: decodedInWindow,
         renderHz: rafTicksInWindow,
