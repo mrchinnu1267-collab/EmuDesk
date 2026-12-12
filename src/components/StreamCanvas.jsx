@@ -57,6 +57,31 @@ export default function StreamCanvas({
       }
     };
 
+    let cachedCtx = null;
+
+    const drawVideoFrame = frame => {
+      const canvas = canvasRef.current;
+      if (!canvas) {
+        frame.close();
+        return;
+      }
+      if (canvas.width !== frame.displayWidth || canvas.height !== frame.displayHeight) {
+        canvas.width = frame.displayWidth;
+        canvas.height = frame.displayHeight;
+        const nextDims = { width: frame.displayWidth, height: frame.displayHeight };
+        setDims(nextDims);
+        onDimensionsRef.current?.(nextDims);
+        cachedCtx = null;
+      }
+      if (!cachedCtx) {
+        cachedCtx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+      }
+      if (cachedCtx) {
+        cachedCtx.drawImage(frame, 0, 0, canvas.width, canvas.height);
+      }
+      frame.close();
+    };
+
     const ensureDecoder = (codec, forceReconfigure = false) => {
       const targetCodec = codec || configuredCodecRef.current || 'avc1.640020';
       if (
@@ -79,9 +104,8 @@ export default function StreamCanvas({
             return;
           }
           streamFpsCountRef.current += 1;
-          const prev = latestFrameRef.current;
-          latestFrameRef.current = frame;
-          if (prev) prev.close();
+          renderHzCountRef.current += 1;
+          drawVideoFrame(frame);
         },
         error: err => {
           if (!disposed) {
@@ -95,7 +119,7 @@ export default function StreamCanvas({
       decoder.configure({
         codec: targetCodec,
         optimizeForLatency: true,
-        hardwareAcceleration: 'no-preference'
+        hardwareAcceleration: 'prefer-software'
       });
 
       configuredCodecRef.current = targetCodec;
@@ -121,21 +145,8 @@ export default function StreamCanvas({
       const decoder = ensureDecoder(packet.codec, false);
       if (!decoder || decoder.state !== 'configured') return;
 
-      // Flush multi-frame VideoDecoder backlog instead of letting latency buffer up.
-      if (decoder.decodeQueueSize >= 8 && !packet.isKeyFrame) {
-        waitingForKeyRef.current = true;
-        try {
-          decoder.reset();
-          const cfgCodec = configuredCodecRef.current || packet.codec || 'avc1.640020';
-          decoder.configure({
-            codec: cfgCodec,
-            optimizeForLatency: true,
-            hardwareAcceleration: 'no-preference'
-          });
-        } catch {
-          ensureDecoder(packet.codec, true);
-        }
-        requestLiveSync();
+      // Avoid overflowing decode queue without resetting the decoder and losing sync.
+      if (decoder.decodeQueueSize >= 12 && !packet.isKeyFrame) {
         return;
       }
 
@@ -180,37 +191,6 @@ export default function StreamCanvas({
       }
     });
 
-    let rafId = 0;
-    let cachedCtx = null;
-    const renderLoop = () => {
-      if (disposed) return;
-      renderHzCountRef.current += 1;
-
-      const frame = latestFrameRef.current;
-      const canvas = canvasRef.current;
-      if (frame && canvas) {
-        latestFrameRef.current = null;
-        if (canvas.width !== frame.displayWidth || canvas.height !== frame.displayHeight) {
-          canvas.width = frame.displayWidth;
-          canvas.height = frame.displayHeight;
-          const nextDims = { width: frame.displayWidth, height: frame.displayHeight };
-          setDims(nextDims);
-          onDimensionsRef.current?.(nextDims);
-          cachedCtx = null;
-        }
-        if (!cachedCtx) {
-          cachedCtx = canvas.getContext('2d', { alpha: false, desynchronized: true });
-        }
-        if (cachedCtx) {
-          cachedCtx.drawImage(frame, 0, 0, canvas.width, canvas.height);
-        }
-        frame.close();
-      }
-
-      rafId = requestAnimationFrame(renderLoop);
-    };
-    rafId = requestAnimationFrame(renderLoop);
-
     const statsTimer = setInterval(() => {
       onMetricsRef.current?.({
         streamFps: streamFpsCountRef.current,
@@ -222,7 +202,6 @@ export default function StreamCanvas({
 
     return () => {
       disposed = true;
-      cancelAnimationFrame(rafId);
       clearInterval(statsTimer);
       unsubscribe?.();
       if (latestFrameRef.current) {
