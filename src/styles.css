@@ -2124,3 +2124,7 @@ footer span {
   color: #f87171;
   background: #161d2b;
 }
+
+.page-hidden {
+  display: none !important;
+}

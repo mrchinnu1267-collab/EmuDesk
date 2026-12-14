@@ -105,6 +105,7 @@ function App() {
   });
   const [updateInfo, setUpdateInfo] = useState(null);
   const [updatingApp, setUpdatingApp] = useState(false);
+  const [activePage, setActivePage] = useState('overview');
 
   // LOCAL EMAIL ACCOUNT
   const [userState, setUserState] = useState({ activeUser: null, accounts: [] });
@@ -1427,53 +1428,45 @@ function App() {
 
         <div className="nav-label">WORKSPACE</div>
 
-        <button className="nav-item active">
+        <button
+          className={`nav-item ${activePage === 'overview' ? 'active' : ''}`}
+          onClick={() => setActivePage('overview')}
+        >
           <AppWindow size={18} />
           Overview
-          <span className="nav-dot" />
+          {activePage === 'overview' && <span className="nav-dot" />}
         </button>
 
         <button
-          className="nav-item"
-          onClick={() =>
-            document.getElementById('devices')?.scrollIntoView({
-              behavior: 'smooth'
-            })
-          }
+          className={`nav-item ${activePage === 'devices' ? 'active' : ''}`}
+          onClick={() => setActivePage('devices')}
         >
           <Smartphone size={18} />
           Devices
+          {activePage === 'devices' && <span className="nav-dot" />}
         </button>
 
         <button
-          className="nav-item"
-          onClick={() =>
-            document.getElementById('app-management')?.scrollIntoView({ behavior: 'smooth' })
-          }
+          className={`nav-item ${activePage === 'apps' ? 'active' : ''}`}
+          onClick={() => setActivePage('apps')}
         >
           <Download size={18} />
           App management
+          {activePage === 'apps' && <span className="nav-dot" />}
         </button>
 
         <button
-          className="nav-item"
-          onClick={() =>
-            document.getElementById('instances')?.scrollIntoView({
-              behavior: 'smooth'
-            })
-          }
+          className={`nav-item ${activePage === 'instances' ? 'active' : ''}`}
+          onClick={() => setActivePage('instances')}
         >
           <Monitor size={18} />
           Virtual devices
+          {activePage === 'instances' && <span className="nav-dot" />}
         </button>
 
         <button
-          className="nav-item"
-          onClick={() =>
-            document.getElementById('game-controls')?.scrollIntoView({
-              behavior: 'smooth'
-            })
-          }
+          className={`nav-item ${activePage === 'controls' ? 'active' : ''}`}
+          onClick={() => setActivePage('controls')}
         >
           <Gamepad2 size={18} />
           Game controls
@@ -1495,16 +1488,15 @@ function App() {
         </button>
 
         <button
-          className="nav-item"
+          className={`nav-item ${activePage === 'performance' ? 'active' : ''}`}
           onClick={() => {
+            setActivePage('performance');
             handleSampleTelemetry();
-            document.getElementById('performance')?.scrollIntoView({
-              behavior: 'smooth'
-            });
           }}
         >
           <Cpu size={18} />
           Performance
+          {activePage === 'performance' && <span className="nav-dot" />}
         </button>
 
         <div className="sidebar-bottom">
@@ -1572,7 +1564,15 @@ function App() {
       <main className="main-area">
         <header className="topbar">
           <div className="breadcrumbs">
-            EmuDesk <ChevronRight size={14} /> <b>Mirroring &amp; Controls</b>
+            EmuDesk <ChevronRight size={14} />{' '}
+            <b>
+              {activePage === 'overview' && 'Mirroring & Controls'}
+              {activePage === 'devices' && 'Devices'}
+              {activePage === 'apps' && 'App management'}
+              {activePage === 'instances' && 'Virtual devices'}
+              {activePage === 'controls' && 'Game controls'}
+              {activePage === 'performance' && 'Performance'}
+            </b>
           </div>
 
           <div className="top-actions">
@@ -1621,6 +1621,7 @@ function App() {
         </header>
 
         <div className="content">
+          <div className={activePage === 'overview' ? '' : 'page-hidden'}>
           <section className="welcome-row">
             <div>
               <div className="eyebrow">ANDROID SCREEN MIRRORING &amp; GAMING</div>
@@ -2188,8 +2189,10 @@ function App() {
               </div>
             </div>
           </section>
+          </div>
 
           {/* GAME CONTROLS & KEYMAPPING */}
+          <div className={activePage === 'controls' ? '' : 'page-hidden'}>
           <GameControlsPanel
             profiles={keymapProfiles}
             activeProfile={activeProfile}
@@ -2224,15 +2227,15 @@ function App() {
             onDeleteControl={handleDeleteControl}
             largeMirror={largeMirror}
             onToggleLargeMirror={() => {
+              setActivePage('overview');
               toggleLargeMirror();
-              document.getElementById('mirroring')?.scrollIntoView({ behavior: 'smooth' });
             }}
-            onJumpToMirror={() =>
-              document.getElementById('mirroring')?.scrollIntoView({ behavior: 'smooth' })
-            }
+            onJumpToMirror={() => setActivePage('overview')}
           />
+          </div>
 
           {/* PERFORMANCE & DIAGNOSTICS */}
+          <div className={activePage === 'performance' ? '' : 'page-hidden'}>
           <PerformancePanel
             selectedSerial={selectedSerial}
             telemetry={telemetry}
@@ -2242,8 +2245,10 @@ function App() {
             setEmulatorProfile={setEmulatorProfile}
             onRefresh={() => handleSampleTelemetry(selectedSerial)}
           />
+          </div>
 
           {/* VIRTUAL DEVICES */}
+          <div className={activePage === 'instances' ? '' : 'page-hidden'}>
           <section className="section" id="instances">
             <div className="section-heading">
               <div>
@@ -2405,8 +2410,10 @@ function App() {
               )}
             </div>
           </section>
+          </div>
 
           {/* CONNECTED DEVICES */}
+          <div className={activePage === 'devices' ? '' : 'page-hidden'}>
           <section className="section" id="devices">
             <div className="section-heading">
               <div>
@@ -2652,8 +2659,10 @@ function App() {
               </table>
             </div>
           </section>
+          </div>
 
           {/* APP MANAGEMENT */}
+          <div className={activePage === 'apps' ? '' : 'page-hidden'}>
           <section className="section" id="app-management">
             <div className="section-heading">
               <div>
@@ -2767,8 +2776,10 @@ function App() {
               This list shows user-installed apps only. Uninstall requires confirmation and removes the selected app from the chosen device.
             </p>
           </section>
+          </div>
 
           {/* ACTIVITY LOG */}
+          <div className={activePage === 'overview' ? '' : 'page-hidden'}>
           <section className="section activity-section">
             <div className="section-heading">
               <div>
@@ -2811,6 +2822,7 @@ function App() {
 
             <span>v0.1.0 · Early development</span>
           </footer>
+          </div>
         </div>
       </main>
     </div>
