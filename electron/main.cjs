@@ -1344,21 +1344,46 @@ ipcMain.handle('desk:check-update', async () => {
       Accept: 'application/vnd.github+json'
     }
   });
-  if (!res.ok) {
+  if (res.ok) {
+    const release = await res.json();
+    const latestVersion = String(release.tag_name || '').replace(/^v/i, '');
+    const assets = Array.isArray(release.assets) ? release.assets : [];
+    const exeAsset = assets.find(a => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.exe')) || null;
+    const hasUpdate = Boolean(latestVersion && compareSemver(latestVersion, currentVersion) > 0);
+    return {
+      currentVersion,
+      latestVersion: latestVersion || currentVersion,
+      hasUpdate,
+      assetName: exeAsset?.name || '',
+      downloadUrl: exeAsset?.browser_download_url || '',
+      releaseUrl: release.html_url || 'https://github.com/mrchinnu1267-collab/EmuDesk/releases/latest'
+    };
+  }
+
+  // Fallback to GitHub Releases web redirect when api.github.com rate-limits (HTTP 403)
+  const webRes = await fetch('https://github.com/mrchinnu1267-collab/EmuDesk/releases/latest', {
+    method: 'HEAD',
+    headers: { 'User-Agent': 'EmuDesk-Updater' },
+    redirect: 'follow'
+  });
+  if (!webRes.ok) {
     throw new Error(`Update check failed (HTTP ${res.status}).`);
   }
-  const release = await res.json();
-  const latestVersion = String(release.tag_name || '').replace(/^v/i, '');
-  const assets = Array.isArray(release.assets) ? release.assets : [];
-  const exeAsset = assets.find(a => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.exe')) || null;
-  const hasUpdate = Boolean(latestVersion && compareSemver(latestVersion, currentVersion) > 0);
+  const tagMatch = String(webRes.url || '').match(/\/releases\/tag\/([^/?#]+)/i);
+  const tag = tagMatch ? tagMatch[1] : '';
+  const latestVersion = tag.replace(/^v/i, '');
+  if (!latestVersion) {
+    throw new Error(`Update check failed (HTTP ${res.status}).`);
+  }
+  const assetName = `EmuDesk.Setup.${latestVersion}.exe`;
+  const downloadUrl = `https://github.com/mrchinnu1267-collab/EmuDesk/releases/download/${tag}/${assetName}`;
   return {
     currentVersion,
-    latestVersion: latestVersion || currentVersion,
-    hasUpdate,
-    assetName: exeAsset?.name || '',
-    downloadUrl: exeAsset?.browser_download_url || '',
-    releaseUrl: release.html_url || 'https://github.com/mrchinnu1267-collab/EmuDesk/releases/latest'
+    latestVersion,
+    hasUpdate: compareSemver(latestVersion, currentVersion) > 0,
+    assetName,
+    downloadUrl,
+    releaseUrl: webRes.url || 'https://github.com/mrchinnu1267-collab/EmuDesk/releases/latest'
   };
 });
 
