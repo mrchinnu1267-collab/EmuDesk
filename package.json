@@ -1,6 +1,6 @@
 {
   "name": "android-studio-desk",
-  "version": "0.2.23",
+  "version": "0.2.24",
   "private": true,
   "description": "EmuDesk — Android screen mirroring, audio forwarding, and game controls for Windows.",
   "author": "Chinnu Technologies",
@@ -13,6 +13,7 @@
     "pack:dir": "npm run build && electron-builder --dir",
     "dist:win": "npm run build && electron-builder --win nsis zip",
     "dist:appx": "npm run build && electron-builder --win appx",
+    "bundle:tools": "node scripts/bundle-tools.cjs",
     "release:all": "powershell -ExecutionPolicy Bypass -File scripts/release-all.ps1"
   },
   "dependencies": {
@@ -36,6 +37,12 @@
       "dist/**/*",
       "electron/**/*",
       "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "resources",
+        "to": "tools"
+      }
     ],
     "directories": {
       "output": "release"
