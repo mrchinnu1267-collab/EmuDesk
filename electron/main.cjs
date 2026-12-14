@@ -1338,52 +1338,55 @@ function compareSemver(a, b) {
 
 ipcMain.handle('desk:check-update', async () => {
   const currentVersion = app.getVersion();
+
+  // Fast, rate-limit-free check via GitHub Releases redirect first
+  try {
+    const webRes = await fetch('https://github.com/mrchinnu1267-collab/EmuDesk/releases/latest', {
+      method: 'HEAD',
+      headers: { 'User-Agent': 'EmuDesk-Updater' },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(5000)
+    });
+    if (webRes.ok) {
+      const tagMatch = String(webRes.url || '').match(/\/releases\/tag\/([^/?#]+)/i);
+      const tag = tagMatch ? tagMatch[1] : '';
+      const latestVersion = tag.replace(/^v/i, '');
+      if (latestVersion) {
+        const assetName = `EmuDesk.Setup.${latestVersion}.exe`;
+        return {
+          currentVersion,
+          latestVersion,
+          hasUpdate: compareSemver(latestVersion, currentVersion) > 0,
+          assetName,
+          downloadUrl: `https://github.com/mrchinnu1267-collab/EmuDesk/releases/download/${tag}/${assetName}`,
+          releaseUrl: webRes.url || 'https://github.com/mrchinnu1267-collab/EmuDesk/releases/latest'
+        };
+      }
+    }
+  } catch { /* fall back to API */ }
+
   const res = await fetch('https://api.github.com/repos/mrchinnu1267-collab/EmuDesk/releases/latest', {
     headers: {
       'User-Agent': 'EmuDesk-Updater',
       Accept: 'application/vnd.github+json'
-    }
+    },
+    signal: AbortSignal.timeout(6000)
   });
-  if (res.ok) {
-    const release = await res.json();
-    const latestVersion = String(release.tag_name || '').replace(/^v/i, '');
-    const assets = Array.isArray(release.assets) ? release.assets : [];
-    const exeAsset = assets.find(a => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.exe')) || null;
-    const hasUpdate = Boolean(latestVersion && compareSemver(latestVersion, currentVersion) > 0);
-    return {
-      currentVersion,
-      latestVersion: latestVersion || currentVersion,
-      hasUpdate,
-      assetName: exeAsset?.name || '',
-      downloadUrl: exeAsset?.browser_download_url || '',
-      releaseUrl: release.html_url || 'https://github.com/mrchinnu1267-collab/EmuDesk/releases/latest'
-    };
-  }
-
-  // Fallback to GitHub Releases web redirect when api.github.com rate-limits (HTTP 403)
-  const webRes = await fetch('https://github.com/mrchinnu1267-collab/EmuDesk/releases/latest', {
-    method: 'HEAD',
-    headers: { 'User-Agent': 'EmuDesk-Updater' },
-    redirect: 'follow'
-  });
-  if (!webRes.ok) {
+  if (!res.ok) {
     throw new Error(`Update check failed (HTTP ${res.status}).`);
   }
-  const tagMatch = String(webRes.url || '').match(/\/releases\/tag\/([^/?#]+)/i);
-  const tag = tagMatch ? tagMatch[1] : '';
-  const latestVersion = tag.replace(/^v/i, '');
-  if (!latestVersion) {
-    throw new Error(`Update check failed (HTTP ${res.status}).`);
-  }
-  const assetName = `EmuDesk.Setup.${latestVersion}.exe`;
-  const downloadUrl = `https://github.com/mrchinnu1267-collab/EmuDesk/releases/download/${tag}/${assetName}`;
+  const release = await res.json();
+  const latestVersion = String(release.tag_name || '').replace(/^v/i, '');
+  const assets = Array.isArray(release.assets) ? release.assets : [];
+  const exeAsset = assets.find(a => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.exe')) || null;
+  const hasUpdate = Boolean(latestVersion && compareSemver(latestVersion, currentVersion) > 0);
   return {
     currentVersion,
-    latestVersion,
-    hasUpdate: compareSemver(latestVersion, currentVersion) > 0,
-    assetName,
-    downloadUrl,
-    releaseUrl: webRes.url || 'https://github.com/mrchinnu1267-collab/EmuDesk/releases/latest'
+    latestVersion: latestVersion || currentVersion,
+    hasUpdate,
+    assetName: exeAsset?.name || '',
+    downloadUrl: exeAsset?.browser_download_url || '',
+    releaseUrl: release.html_url || 'https://github.com/mrchinnu1267-collab/EmuDesk/releases/latest'
   };
 });
 
@@ -1402,20 +1405,27 @@ ipcMain.handle('desk:install-update', async (_event, downloadUrl, assetName) => 
   log(`Downloading update ${safeName}...`);
   const res = await fetch(downloadUrl, {
     headers: { 'User-Agent': 'EmuDesk-Updater' },
-    redirect: 'follow'
+    redirect: 'follow',
+    signal: AbortSignal.timeout(120000)
   });
   if (!res.ok) {
     throw new Error(`Failed to download update (HTTP ${res.status}).`);
   }
-  const buf = Buffer.from(await res.arrayBuffer());
-  if (!buf.length) {
+  if (!res.body) {
+    throw new Error('Downloaded update stream is empty.');
+  }
+  const { Readable } = require('node:stream');
+  const { pipeline } = require('node:stream/promises');
+  await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(destPath));
+  const stat = fs.statSync(destPath);
+  if (!stat.size) {
     throw new Error('Downloaded update file is empty.');
   }
-  fs.writeFileSync(destPath, buf);
   log(`Update saved to ${destPath}. Launching installer...`);
   const openError = await shell.openPath(destPath);
   if (openError) {
-    throw new Error(`Could not launch installer: ${openError}`);
+    shell.showItemInFolder(destPath);
+    throw new Error(`Update downloaded to ${destPath}, but Windows blocked launching it (${openError}).`);
   }
   return { launched: true, path: destPath };
 });
