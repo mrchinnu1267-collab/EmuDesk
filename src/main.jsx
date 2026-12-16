@@ -13,6 +13,7 @@ import MirrorKeymapOverlay from './components/MirrorKeymapOverlay.jsx';
 import GameControlsPanel from './components/GameControlsPanel.jsx';
 import PerformancePanel from './components/PerformancePanel.jsx';
 import AndroidSdkCenterPanel from './components/AndroidSdkCenterPanel.jsx';
+import BuiltInEmulatorPanel from './components/BuiltInEmulatorPanel.jsx';
 import StreamCanvas from './components/StreamCanvas.jsx';
 import VirtualAndroidPage from './virtual/VirtualAndroidPage.jsx';
 import { StreamAudioEngine } from './audio/StreamAudioEngine.js';
@@ -33,8 +34,27 @@ function App() {
   const [query, setQuery] = useState('');
   const [notice, setNotice] = useState('');
   const [selectedSerial, setSelectedSerial] = useState('');
-  const [mirroring, setMirroring] = useState(false);
-  const [frame, setFrame] = useState('');
+  const [mirroringDevices, setMirroringDevices] = useState({});
+  const [virtualMirrorInstances, setVirtualMirrorInstances] = useState([]);
+  const [virtualBootBusy, setVirtualBootBusy] = useState(false);
+  const mirroring = Boolean(selectedSerial && mirroringDevices[selectedSerial]);
+  const isVirtualSelected = selectedSerial.startsWith('virtual:');
+  const selectedVirtualId = isVirtualSelected ? selectedSerial.slice(8) : '';
+  const selectedVirtualInstance =
+    virtualMirrorInstances.find(v => v.id === selectedVirtualId) || null;
+  const activeAdbSerial = isVirtualSelected
+    ? (selectedVirtualInstance?.adbSerial || '')
+    : selectedSerial;
+  const setMirroring = useCallback(
+    val => {
+      if (!selectedSerial) return;
+      setMirroringDevices(prev => ({
+        ...prev,
+        [selectedSerial]: typeof val === 'function' ? val(Boolean(prev[selectedSerial])) : Boolean(val)
+      }));
+    },
+    [selectedSerial]
+  );
   const [mirrorError, setMirrorError] = useState('');
   const [touchError, setTouchError] = useState('');
   const [keyboardError, setKeyboardError] = useState('');
@@ -85,6 +105,10 @@ function App() {
   const [mirrorFps, setMirrorFps] = useState(144); // 60, 90, 120, 144, 164
   const [streamResolution, setStreamResolution] = useState(1280); // 720, 1280, 1920, 0
   const [streamActive, setStreamActive] = useState(false);
+  const [deviceOrientationMode, setDeviceOrientationMode] = useState('auto');
+  const [phoneAutoRotate, setPhoneAutoRotate] = useState(true);
+  const [internetOnline, setInternetOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
+  const [activeDeviceTarget, setActiveDeviceTarget] = useState('PHYSICAL_USB_ANDROID');
   const [streamMetrics, setStreamMetrics] = useState({ streamFps: 0, renderHz: 0 });
   const [deviceScreenSize, setDeviceScreenSize] = useState(null);
   const [telemetry, setTelemetry] = useState(null);
@@ -126,7 +150,6 @@ function App() {
   const inFlight = useRef(false);
   const mirrorPanelRef = useRef(null);
   const audioEngineRef = useRef(null);
-  const mirrorImageRef = useRef(null);
   const mirrorCanvasRef = useRef(null);
   const mirrorWrapRef = useRef(null);
   const pointerStartRef = useRef(null);
@@ -424,9 +447,18 @@ function App() {
   useEffect(() => {
     const onFullscreenChange = () => {
       setIsFullscreen(Boolean(document.fullscreenElement));
+      requestAnimationFrame(() => mirrorWrapRef.current?.focus({ preventScroll: true }));
     };
+    const onOnline = () => setInternetOnline(true);
+    const onOffline = () => setInternetOnline(false);
     document.addEventListener('fullscreenchange', onFullscreenChange);
-    return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
   }, []);
 
   useEffect(() => {
@@ -476,19 +508,26 @@ function App() {
     setBusy(true);
 
     try {
-      const result = await window.androidDesk.refresh();
+      const [result, vListRes] = await Promise.all([
+        window.androidDesk.refresh(),
+        window.androidDesk.virtual?.list?.().catch(() => null)
+      ]);
       setStatus(result);
       if (result?.sdkStatus) {
         setSdkStatus(result.sdkStatus);
       }
+      const managedVirt = (vListRes?.instances || []).filter(i => i.source === 'managed');
+      setVirtualMirrorInstances(managedVirt);
 
-      if (!selectedSerial && result.devices?.length) {
-        const available = result.devices.find(
+      if (!selectedSerial) {
+        const available = result.devices?.find(
           device => device.state === 'device'
         );
 
         if (available) {
           setSelectedSerial(available.serial);
+        } else if (managedVirt.length) {
+          setSelectedSerial(`virtual:${managedVirt[0].id}`);
         }
       }
     } catch (error) {
@@ -607,6 +646,9 @@ function App() {
 
   keymapStateRef.current = {
     serial: selectedSerial,
+    isVirtual: isVirtualSelected,
+    virtualId: selectedVirtualId,
+    virtualInstance: selectedVirtualInstance,
     profile: activeProfile,
     legacyFallback,
     mode: keymapMode,
@@ -618,19 +660,72 @@ function App() {
   deviceScreenSizeRef.current = deviceScreenSize;
 
   useEffect(() => {
+    const scaleToVirtual = (x, y, w, h) => {
+      const inst = keymapStateRef.current.virtualInstance;
+      const vw = inst?.width || w || 1080;
+      const vh = inst?.height || h || 2400;
+      const sw = w || vw;
+      const sh = h || vh;
+      return {
+        x: Math.max(0, Math.min(vw - 1, Math.round((x / sw) * vw))),
+        y: Math.max(0, Math.min(vh - 1, Math.round((y / sh) * vh)))
+      };
+    };
+
+    const routedApi = {
+      mirrorTouch: (serial, action, pointerId, x, y, w, h) => {
+        if (String(serial).startsWith('virtual:')) {
+          const vid = String(serial).slice(8);
+          const pt = scaleToVirtual(x, y, w, h);
+          const virt = window.androidDesk.virtual;
+          if (!virt) return Promise.resolve({ ok: false });
+          if (action === 0) return virt.touchDown(vid, pointerId, pt.x, pt.y);
+          if (action === 2) return virt.touchMove(vid, pointerId, pt.x, pt.y);
+          return virt.touchUp(vid, pointerId, pt.x, pt.y);
+        }
+        return window.androidDesk.mirrorTouch?.(serial, action, pointerId, x, y, w, h);
+      },
+      mirrorTap: (serial, x, y, w, h) => {
+        if (String(serial).startsWith('virtual:')) {
+          const vid = String(serial).slice(8);
+          const pt = scaleToVirtual(x, y, w, h);
+          return window.androidDesk.virtual?.touchTap(vid, 0, pt.x, pt.y);
+        }
+        return window.androidDesk.mirrorTap(serial, x, y, w, h);
+      },
+      mirrorSwipe: (serial, x1, y1, x2, y2, duration) => {
+        if (String(serial).startsWith('virtual:')) {
+          const vid = String(serial).slice(8);
+          const canvas = mirrorCanvasRef.current;
+          const p1 = scaleToVirtual(x1, y1, canvas?.width, canvas?.height);
+          const p2 = scaleToVirtual(x2, y2, canvas?.width, canvas?.height);
+          return window.androidDesk.virtual?.touchSwipe(vid, p1.x, p1.y, p2.x, p2.y, duration);
+        }
+        return window.androidDesk.mirrorSwipe(serial, x1, y1, x2, y2, duration);
+      },
+      mirrorKeyEvent: (serial, action, keycode, repeat, meta) => {
+        if (String(serial).startsWith('virtual:')) {
+          const vid = String(serial).slice(8);
+          return window.androidDesk.virtual?.keyEvent(vid, action === 1 ? 'keyup' : 'keydown', keycode, '');
+        }
+        return window.androidDesk.mirrorKeyEvent?.(serial, action, keycode, repeat, meta);
+      },
+      mirrorText: (serial, text) => {
+        if (String(serial).startsWith('virtual:')) {
+          const vid = String(serial).slice(8);
+          return window.androidDesk.virtual?.keyText(vid, text);
+        }
+        return window.androidDesk.mirrorText(serial, text);
+      }
+    };
+
     const runtime = new KeymapRuntime({
-      api: window.androidDesk,
+      api: routedApi,
       getSerial: () => keymapStateRef.current.serial,
       getScreenSize: () => {
-        if (keymapStateRef.current.mirrorMode === 'stream') {
-          const canvas = mirrorCanvasRef.current;
-          if (canvas?.width && canvas?.height) {
-            return { width: canvas.width, height: canvas.height };
-          }
-        }
-        const img = mirrorImageRef.current;
-        if (img?.naturalWidth && img?.naturalHeight) {
-          return { width: img.naturalWidth, height: img.naturalHeight };
+        const canvas = mirrorCanvasRef.current;
+        if (canvas?.width && canvas?.height) {
+          return { width: canvas.width, height: canvas.height };
         }
         if (deviceScreenSizeRef.current?.width && deviceScreenSizeRef.current?.height) {
           return deviceScreenSizeRef.current;
@@ -696,136 +791,180 @@ function App() {
   }, [activePage, keymapMode, mirroring, selectedSerial]);
 
   // ==========================================
-  // LIVE SCREEN MIRRORING (H.264 STREAM + PNG FALLBACK)
+  // LIVE SCREEN MIRRORING (H.264 STREAM ONLY)
   // ==========================================
+
+  const mirroringDevicesRef = useRef({});
+  mirroringDevicesRef.current = mirroringDevices;
 
   useEffect(() => {
     if (!mirroring || !selectedSerial) {
       setStreamActive(false);
-      setStreamMetrics({ streamFps: 0, renderHz: 0 });
+      setStreamMetrics({ streamFps: 0, renderHz: 0, renderMs: 0, droppedFrames: 0 });
       return;
     }
 
-    if (mirrorMode === 'stream') {
-      let active = true;
-      setMirrorError('');
-      setFrame('');
+    let active = true;
+    const isVirt = selectedSerial.startsWith('virtual:');
+    const virtId = isVirt ? selectedSerial.slice(8) : '';
+    setMirrorError('');
 
-      const audioEngine = new StreamAudioEngine();
-      audioEngine.setMuted(audioMuted);
-      audioEngine.setBoost(audioBoost);
-      audioEngineRef.current = audioEngine;
+    const audioEngine = new StreamAudioEngine();
+    audioEngine.setMuted(audioMuted);
+    audioEngine.setBoost(audioBoost);
+    audioEngineRef.current = audioEngine;
 
-      const unsubClosed = window.androidDesk.onStreamClosed?.(payload => {
-        if (active && payload?.serial === selectedSerial) {
+    const unsubClosed = isVirt
+      ? window.androidDesk.virtual?.onH264Status?.(st => {
+          if (active && st?.instanceId === virtId && st?.error) {
+            setMirrorError(`Virtual H.264: ${st.error}`);
+          }
+        })
+      : window.androidDesk.onStreamClosed?.(payload => {
+          if (active && payload?.serial === selectedSerial) {
+            setStreamActive(false);
+            setMirrorError(`Stream ended (${payload.reason || 'closed'}).`);
+          }
+        });
+
+    const unsubAudio = isVirt
+      ? window.androidDesk.virtual?.onAudioPacket?.(packet => {
+          if (active && packet?.instanceId === virtId) {
+            audioEngine.pushPcm(packet.data);
+          }
+        })
+      : window.androidDesk.onAudioPacket?.(packet => {
+          if (active && packet?.serial === selectedSerial) {
+            audioEngine.pushPcm(packet.data);
+          }
+        });
+
+    const startTimer = setTimeout(async () => {
+      if (!active) return;
+      const streamBitRate =
+        streamResolution === 960
+          ? 6_000_000
+          : streamResolution === 1280
+            ? 8_000_000
+            : 12_000_000;
+
+      if (isVirt) {
+        const virt = window.androidDesk.virtual;
+        if (!virt) {
           setStreamActive(false);
-          setMirrorError(`Stream ended (${payload.reason || 'closed'}).`);
+          setMirrorError('Virtual Android IPC bridge unavailable.');
+          return;
         }
-      });
-
-      const unsubAudio = window.androidDesk.onAudioPacket?.(packet => {
-        if (active && packet?.serial === selectedSerial) {
-          audioEngine.pushPcm(packet.data);
-        }
-      });
-
-      const startTimer = setTimeout(() => {
-        if (!active) return;
-        const streamBitRate =
-          streamResolution === 960
-            ? 6_000_000
-            : streamResolution === 1280
-              ? 8_000_000
-              : 12_000_000;
-        window.androidDesk
-          .startStream(selectedSerial, {
+        try {
+          let curStatus = await virt.status?.(virtId).catch(() => null);
+          if (!curStatus || curStatus.state !== 'running') {
+            setVirtualBootBusy(true);
+            curStatus = await virt.start(virtId, { headless: true });
+            const t0 = Date.now();
+            while (active && Date.now() - t0 < 90000) {
+              const b = await virt.bootStatus?.(virtId).catch(() => null);
+              if (b?.adbAuthorized || b?.launcherReady || b?.grpcBooted) break;
+              await new Promise(r => setTimeout(r, 1500));
+            }
+            if (active) {
+              const refreshedList = await virt.list?.().catch(() => null);
+              if (refreshedList?.instances) {
+                setVirtualMirrorInstances(refreshedList.instances.filter(i => i.source === 'managed'));
+              }
+            }
+            setVirtualBootBusy(false);
+          }
+          if (!active) return;
+          const h264Res = await virt.h264Start?.(virtId, {
             maxFps: mirrorFps,
             maxSize: streamResolution,
-            bitRate: streamBitRate,
-            audio: true
-          })
-          .then(info => {
-            if (!active) return;
-            if (info?.screenWidth && info?.screenHeight) {
-              setDeviceScreenSize({ width: info.screenWidth, height: info.screenHeight });
-            }
-            setStreamActive(true);
-            setMirrorError('');
-          })
-          .catch(error => {
-            if (!active) return;
-            setStreamActive(false);
-            setMirrorError(error?.message || 'H.264 stream failed; switching to PNG fallback.');
-            setMirrorMode('png');
-          });
-      }, 20);
+            bitRate: streamBitRate
+          }).catch(() => ({ started: false }));
 
-      return () => {
-        active = false;
-        clearTimeout(startTimer);
-        setStreamActive(false);
-        unsubClosed?.();
-        unsubAudio?.();
-        audioEngine.dispose();
-        if (audioEngineRef.current === audioEngine) {
-          audioEngineRef.current = null;
-        }
-        window.androidDesk.stopStream?.(selectedSerial).catch(() => {});
-      };
-    }
+          if (!h264Res?.started) {
+            await virt.frameStart?.(virtId, { maxFps: Math.min(60, mirrorFps), width: 0, height: 0 });
+          } else {
+            await virt.frameStart?.(virtId, { maxFps: 30, width: 0, height: 0 }).catch(() => {});
+          }
+          await virt.audioStart?.(virtId, {}).catch(() => {});
 
-    let active = true;
-
-    const capture = async () => {
-      if (!active || inFlight.current) return;
-
-      inFlight.current = true;
-
-      try {
-        const result = await window.androidDesk.mirrorFrame(
-          selectedSerial
-        );
-
-        if (active && result?.data) {
-          setFrame(
-            `data:${result.mimeType};base64,${result.data}`
-          );
+          if (!active) return;
+          if (curStatus?.width && curStatus?.height) {
+            setDeviceScreenSize({ width: curStatus.width, height: curStatus.height });
+          }
+          setStreamActive(true);
           setMirrorError('');
+          requestAnimationFrame(() => mirrorWrapRef.current?.focus({ preventScroll: true }));
+        } catch (error) {
+          setVirtualBootBusy(false);
+          if (!active) return;
+          setStreamActive(false);
+          setMirrorError(error?.message || 'Virtual Android stream failed.');
         }
-      } catch (error) {
-        if (active) {
-          setMirrorError(
-            error.message || 'Screen capture failed.'
-          );
-        }
-      } finally {
-        inFlight.current = false;
+        return;
       }
-    };
 
-    capture();
-
-    const intervalMs = 500;
-    const timer = setInterval(capture, intervalMs);
+      window.androidDesk
+        .startStream(selectedSerial, {
+          maxFps: mirrorFps,
+          maxSize: streamResolution,
+          bitRate: streamBitRate,
+          audio: true
+        })
+        .then(info => {
+          if (!active) return;
+          if (info?.screenWidth && info?.screenHeight) {
+            setDeviceScreenSize({ width: info.screenWidth, height: info.screenHeight });
+          }
+          setStreamActive(true);
+          setMirrorError('');
+          window.androidDesk.getDeviceOrientation?.(selectedSerial).then(res => {
+            if (active && typeof res?.autoRotate === 'boolean') {
+              setPhoneAutoRotate(res.autoRotate);
+            }
+          }).catch(() => {});
+          requestAnimationFrame(() => mirrorWrapRef.current?.focus({ preventScroll: true }));
+        })
+        .catch(error => {
+          if (!active) return;
+          setStreamActive(false);
+          setMirrorError(error?.message || 'H.264 stream failed.');
+        });
+    }, 20);
 
     return () => {
       active = false;
-      clearInterval(timer);
-      inFlight.current = false;
+      clearTimeout(startTimer);
+      setStreamActive(false);
+      unsubClosed?.();
+      unsubAudio?.();
+      audioEngine.dispose();
+      if (audioEngineRef.current === audioEngine) {
+        audioEngineRef.current = null;
+      }
+      // Only stop backend stream if user explicitly stopped this device (not on preview switch).
+      if (!mirroringDevicesRef.current[selectedSerial]) {
+        if (isVirt) {
+          window.androidDesk.virtual?.h264Stop?.(virtId).catch(() => {});
+          window.androidDesk.virtual?.frameStop?.(virtId).catch(() => {});
+          window.androidDesk.virtual?.audioStop?.(virtId).catch(() => {});
+        } else {
+          window.androidDesk.stopStream?.(selectedSerial).catch(() => {});
+        }
+      }
     };
-  }, [mirroring, selectedSerial, mirrorMode, mirrorFps, streamResolution]);
+  }, [mirroring, selectedSerial, mirrorFps, streamResolution]);
 
   // ==========================================
   // MOUSE COORDINATE CONVERSION
   // ==========================================
 
   const getAndroidCoordinates = (clientX, clientY) => {
-    const isStream = mirrorMode === 'stream';
-    const surface = isStream ? mirrorCanvasRef.current : mirrorImageRef.current;
+    const surface = mirrorCanvasRef.current;
     if (!surface) return null;
 
-    const targetWidth = isStream ? surface.width : surface.naturalWidth;
-    const targetHeight = isStream ? surface.height : surface.naturalHeight;
+    const targetWidth = surface.width || deviceScreenSizeRef.current?.width || 0;
+    const targetHeight = surface.height || deviceScreenSizeRef.current?.height || 0;
 
     if (!targetWidth || !targetHeight) return null;
 
@@ -848,9 +987,9 @@ function App() {
   // ==========================================
 
   const handleMirrorPointerDown = event => {
-    if (!mirroring || !selectedSerial || (!streamActive && !frame)) return;
+    if (!mirroring || !selectedSerial || !streamActive) return;
 
-    event.currentTarget.focus();
+    event.currentTarget.focus({ preventScroll: true });
     audioEngineRef.current?.resume();
 
     if (keymapMode === 'play' && keymapRuntimeRef.current?.isMouseEventMapped(event)) {
@@ -860,14 +999,22 @@ function App() {
 
     if (event.button === 2) {
       event.preventDefault();
-      window.androidDesk.mirrorBackOrScreenOn?.(selectedSerial).catch(() => {});
+      if (isVirtualSelected) {
+        window.androidDesk.virtual?.sendBack?.(selectedVirtualId).catch(() => {});
+      } else {
+        window.androidDesk.mirrorBackOrScreenOn?.(selectedSerial).catch(() => {});
+      }
       return;
     }
 
     if (event.button !== 0) return;
 
     event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
+    try {
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+    } catch {
+      /* ignore */
+    }
 
     const pt = getAndroidCoordinates(event.clientX, event.clientY);
     if (!pt) return;
@@ -876,12 +1023,20 @@ function App() {
       x: event.clientX,
       y: event.clientY,
       time: Date.now(),
-      streamDown: mirrorMode === 'stream' && streamActive,
+      streamDown: true,
       lastPt: pt
     };
 
-    if (mirrorMode === 'stream' && streamActive) {
-      setTouchError('');
+    setTouchError('');
+    if (isVirtualSelected) {
+      const vw = selectedVirtualInstance?.width || pt.width;
+      const vh = selectedVirtualInstance?.height || pt.height;
+      const vx = Math.round((pt.x / pt.width) * vw);
+      const vy = Math.round((pt.y / pt.height) * vh);
+      window.androidDesk.virtual?.touchDown?.(selectedVirtualId, 0, vx, vy).catch(err => {
+        setTouchError(err?.message || 'Virtual touch input failed.');
+      });
+    } else {
       window.androidDesk.mirrorTouch?.(selectedSerial, 0, 0, pt.x, pt.y, pt.width, pt.height).catch(err => {
         setTouchError(err?.message || 'Android touch input failed.');
       });
@@ -889,7 +1044,7 @@ function App() {
   };
 
   const handleMirrorMouseDown = event => {
-    if (!mirroring || !selectedSerial || (!streamActive && !frame)) return;
+    if (!mirroring || !selectedSerial || !streamActive) return;
     if (keymapMode === 'play') {
       keymapRuntimeRef.current?.handleMouseDown(event);
     }
@@ -907,7 +1062,15 @@ function App() {
     const pt = getAndroidCoordinates(event.clientX, event.clientY);
     if (!pt) return;
     start.lastPt = pt;
-    window.androidDesk.mirrorTouch?.(selectedSerial, 2, 0, pt.x, pt.y, pt.width, pt.height).catch(() => {});
+    if (isVirtualSelected) {
+      const vw = selectedVirtualInstance?.width || pt.width;
+      const vh = selectedVirtualInstance?.height || pt.height;
+      const vx = Math.round((pt.x / pt.width) * vw);
+      const vy = Math.round((pt.y / pt.height) * vh);
+      window.androidDesk.virtual?.touchMove?.(selectedVirtualId, 0, vx, vy).catch(() => {});
+    } else {
+      window.androidDesk.mirrorTouch?.(selectedSerial, 2, 0, pt.x, pt.y, pt.width, pt.height).catch(() => {});
+    }
   };
 
   const handleMirrorPointerUp = async event => {
@@ -918,15 +1081,30 @@ function App() {
 
     const start = pointerStartRef.current;
     pointerStartRef.current = null;
+    try {
+      event.currentTarget.releasePointerCapture?.(event.pointerId);
+    } catch {
+      /* ignore */
+    }
 
     if (!start || !mirroring || !selectedSerial) return;
 
     if (start.streamDown) {
       const pt = getAndroidCoordinates(event.clientX, event.clientY) || start.lastPt;
       if (pt) {
-        window.androidDesk.mirrorTouch?.(selectedSerial, 1, 0, pt.x, pt.y, pt.width, pt.height).catch(err => {
-          setTouchError(err?.message || 'Android touch input failed.');
-        });
+        if (isVirtualSelected) {
+          const vw = selectedVirtualInstance?.width || pt.width;
+          const vh = selectedVirtualInstance?.height || pt.height;
+          const vx = Math.round((pt.x / pt.width) * vw);
+          const vy = Math.round((pt.y / pt.height) * vh);
+          window.androidDesk.virtual?.touchUp?.(selectedVirtualId, 0, vx, vy).catch(err => {
+            setTouchError(err?.message || 'Virtual touch input failed.');
+          });
+        } else {
+          window.androidDesk.mirrorTouch?.(selectedSerial, 1, 0, pt.x, pt.y, pt.width, pt.height).catch(err => {
+            setTouchError(err?.message || 'Android touch input failed.');
+          });
+        }
       }
       return;
     }
@@ -984,10 +1162,22 @@ function App() {
   };
 
   const handleMirrorWheel = event => {
-    if (!mirroring || !selectedSerial || mirrorMode !== 'stream' || !streamActive) return;
+    if (!mirroring || !selectedSerial || !streamActive) return;
     const pt = getAndroidCoordinates(event.clientX, event.clientY);
     if (!pt) return;
     event.preventDefault();
+    if (isVirtualSelected) {
+      const vw = selectedVirtualInstance?.width || pt.width;
+      const vh = selectedVirtualInstance?.height || pt.height;
+      const vx = Math.round((pt.x / pt.width) * vw);
+      const vy = Math.round((pt.y / pt.height) * vh);
+      const dy = event.deltaY ? -Math.sign(event.deltaY) * Math.min(260, Math.max(80, Math.abs(event.deltaY))) : 0;
+      if (dy) {
+        const y2 = Math.max(10, Math.min(vh - 10, vy + dy));
+        window.androidDesk.virtual?.touchSwipe?.(selectedVirtualId, vx, vy, vx, y2, 120).catch(() => {});
+      }
+      return;
+    }
     const hScroll = event.deltaX ? -Math.sign(event.deltaX) * Math.min(1, Math.abs(event.deltaX) / 120) : 0;
     const vScroll = event.deltaY ? -Math.sign(event.deltaY) * Math.min(1, Math.abs(event.deltaY) / 120) : 0;
     window.androidDesk.mirrorScroll?.(selectedSerial, pt.x, pt.y, pt.width, pt.height, hScroll, vScroll).catch(() => {});
@@ -998,7 +1188,7 @@ function App() {
   // ==========================================
 
   const handleMirrorKeyDown = async event => {
-    if (!mirroring || !selectedSerial) return;
+    if (!mirroring || !selectedSerial || !streamActive) return;
 
     if (keymapMode === 'play' && keymapRuntimeRef.current?.handleKeyDown(event)) {
       return;
@@ -1008,89 +1198,47 @@ function App() {
     if (event.altKey || event.metaKey) return;
 
     const key = event.key;
+    const lowerKey = key.toLowerCase();
 
-    const keyMap = {
-      Enter: 'ENTER',
-      Backspace: 'BACKSPACE',
-      Delete: 'DELETE',
-      Escape: 'ESCAPE',
-      Tab: 'TAB',
-      ' ': 'SPACE',
-      ArrowUp: 'UP',
-      ArrowDown: 'DOWN',
-      ArrowLeft: 'LEFT',
-      ArrowRight: 'RIGHT',
-      Home: 'HOME'
-    };
+    // Prevent browser/Electron shortcuts while controlling Android.
+    if ((event.ctrlKey && (lowerKey === 'r' || lowerKey === 'w')) || event.code === 'F5' || event.code === 'F11') {
+      event.preventDefault();
+      return;
+    }
+
+    // Ignore modifier-only keys.
+    if (key === 'Shift' || key === 'Control' || key === 'Alt' || key === 'Meta' || key === 'CapsLock') {
+      return;
+    }
 
     try {
       setKeyboardError('');
 
-      if (mirrorMode === 'stream' && streamActive) {
-        // Send printable characters (without Ctrl/Alt) via scrcpy INJECT_TEXT for exact symbols/case.
-        if (key.length === 1 && !event.ctrlKey && !event.altKey) {
-          event.preventDefault();
-          await window.androidDesk.mirrorText(selectedSerial, key);
-          return;
+      // Send printable characters (excluding Space) via scrcpy INJECT_TEXT for exact symbols/case.
+      if (key.length === 1 && key !== ' ' && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        if (!event.repeat) {
+          if (isVirtualSelected) {
+            await window.androidDesk.virtual?.keyText?.(selectedVirtualId, key);
+          } else {
+            await window.androidDesk.mirrorText(selectedSerial, key);
+          }
         }
+        return;
+      }
 
-        const androidCode = ANDROID_KEYCODE_MAP[event.code];
-        if (androidCode) {
-          event.preventDefault();
-          const meta = getAndroidMetaState(event);
+      const androidCode = event.code === 'Escape' ? 4 : ANDROID_KEYCODE_MAP[event.code];
+      if (androidCode) {
+        event.preventDefault();
+        const meta = getAndroidMetaState(event);
+        if (isVirtualSelected) {
+          await window.androidDesk.virtual?.keyEvent?.(selectedVirtualId, 'keydown', androidCode, key);
+        } else {
           await window.androidDesk.mirrorKeyEvent?.(selectedSerial, 0, androidCode, event.repeat ? 1 : 0, meta);
-          return;
         }
-      }
-
-      // Ctrl+A (PNG fallback)
-      if (event.ctrlKey && key.toLowerCase() === 'a') {
-        event.preventDefault();
-
-        await window.androidDesk.mirrorKey(
-          selectedSerial,
-          'CTRL+A'
-        );
-
-        return;
-      }
-
-      // Supported special keys (PNG fallback).
-      if (keyMap[key]) {
-        event.preventDefault();
-
-        await window.androidDesk.mirrorKey(
-          selectedSerial,
-          keyMap[key]
-        );
-
-        return;
-      }
-
-      // Ignore modifier-only keys.
-      if (
-        key === 'Shift' ||
-        key === 'Control' ||
-        key === 'Alt' ||
-        key === 'Meta' ||
-        key === 'CapsLock'
-      ) {
-        return;
-      }
-
-      // Send printable characters to Android.
-      if (key.length === 1 && !event.ctrlKey) {
-        event.preventDefault();
-
-        await window.androidDesk.mirrorText(
-          selectedSerial,
-          key
-        );
       }
     } catch (error) {
-      setKeyboardError(
-        error.message || 'Keyboard input failed.'
-      );
+      setKeyboardError(error.message || 'Keyboard input failed.');
     }
   };
 
@@ -1098,12 +1246,16 @@ function App() {
     if (keymapMode === 'play' && keymapRuntimeRef.current?.handleKeyUp(event)) {
       return;
     }
-    if (mirroring && selectedSerial && mirrorMode === 'stream' && streamActive) {
-      if (event.key.length === 1 && !event.ctrlKey && !event.altKey) return;
-      const androidCode = ANDROID_KEYCODE_MAP[event.code];
+    if (mirroring && selectedSerial && streamActive) {
+      if (event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.altKey) return;
+      const androidCode = event.code === 'Escape' ? 4 : ANDROID_KEYCODE_MAP[event.code];
       if (androidCode) {
         event.preventDefault();
-        window.androidDesk.mirrorKeyEvent?.(selectedSerial, 1, androidCode, 0, getAndroidMetaState(event)).catch(() => {});
+        if (isVirtualSelected) {
+          window.androidDesk.virtual?.keyEvent?.(selectedVirtualId, 'keyup', androidCode, event.key).catch(() => {});
+        } else {
+          window.androidDesk.mirrorKeyEvent?.(selectedSerial, 1, androidCode, 0, getAndroidMetaState(event)).catch(() => {});
+        }
       }
     }
   };
@@ -1154,7 +1306,6 @@ function App() {
 
   const openEmbeddedMirror = serial => {
     setSelectedSerial(serial);
-    setFrame('');
     setMirrorError('');
     setTouchError('');
     setKeyboardError('');
@@ -1549,6 +1700,15 @@ function App() {
         </button>
 
         <button
+          className={`nav-item ${activePage === 'emulator' ? 'active' : ''}`}
+          onClick={() => setActivePage('emulator')}
+        >
+          <Cpu size={18} />
+          Built-in Emulator
+          {activePage === 'emulator' && <span className="nav-dot" />}
+        </button>
+
+        <button
           className={`nav-item ${activePage === 'instances' ? 'active' : ''}`}
           onClick={() => setActivePage('instances')}
         >
@@ -1693,12 +1853,38 @@ function App() {
               {activePage === 'gamecenter' && 'Game Center'}
               {activePage === 'virtual' && 'Virtual Android'}
               {activePage === 'controls' && 'Game controls'}
+              {activePage === 'emulator' && 'Built-in Emulator'}
               {activePage === 'sdk' && 'Android SDK Center'}
               {activePage === 'performance' && 'Performance'}
             </b>
           </div>
 
           <div className="top-actions">
+            <button
+              type="button"
+              className="secondary-btn"
+              style={{ height: 30, padding: '0 10px', fontSize: 10 }}
+              onClick={() => {
+                const next = activeDeviceTarget === 'PHYSICAL_USB_ANDROID'
+                  ? 'BUILT_IN_VIRTUAL_ANDROID'
+                  : 'PHYSICAL_USB_ANDROID';
+                setActiveDeviceTarget(next);
+                window.androidDesk.setActiveDeviceTarget?.(next).catch(() => {});
+                setActivePage(next === 'BUILT_IN_VIRTUAL_ANDROID' ? 'virtual' : 'overview');
+              }}
+              title="Switch active device view & input target between Physical USB Android and Built-in Virtual Android"
+            >
+              {activeDeviceTarget === 'BUILT_IN_VIRTUAL_ANDROID' ? 'Target: Virtual Android' : 'Target: Physical USB'}
+            </button>
+
+            <div
+              className={`connection ${internetOnline ? 'online' : ''}`}
+              title={internetOnline ? 'Internet connected (Dual Device ready)' : 'Offline mode — Physical USB ADB & installed Virtual AVD remain available'}
+            >
+              <span />
+              {internetOnline ? 'Online' : 'Offline · USB Ready'}
+            </div>
+
             {updateInfo?.hasUpdate ? (
               <button
                 type="button"
@@ -1799,9 +1985,7 @@ function App() {
               </strong>
               <small>
                 {mirroring
-                  ? mirrorMode === 'stream'
-                    ? `${streamMetrics.streamFps} FPS · ${streamMetrics.renderHz} Hz`
-                    : 'PNG fallback active'
+                  ? `${streamMetrics.streamFps} FPS · ${streamMetrics.renderHz} Hz`
                   : 'No active session'}
               </small>
             </div>
@@ -1884,7 +2068,6 @@ function App() {
                   value={selectedSerial}
                   onChange={event => {
                     setSelectedSerial(event.target.value);
-                    setFrame('');
                     setMirrorError('');
                     setTouchError('');
                     setKeyboardError('');
@@ -1897,12 +2080,42 @@ function App() {
                       key={device.serial}
                       value={device.serial}
                     >
-                      {device.serial}
+                      {device.model ? `${device.model} (${device.serial})` : device.serial} — Physical Android ({device.state})
+                    </option>
+                  ))}
+
+                  {virtualMirrorInstances.map(inst => (
+                    <option
+                      key={`virtual:${inst.id}`}
+                      value={`virtual:${inst.id}`}
+                    >
+                      {inst.name} — Built-in Virtual Android ({inst.state === 'running' ? 'Running' : 'Stopped'})
                     </option>
                   ))}
                 </select>
 
-                {!scrcpyRunning ? (
+                {isVirtualSelected ? (
+                  <button
+                    className="secondary-btn"
+                    disabled={virtualBootBusy}
+                    onClick={async () => {
+                      setVirtualBootBusy(true);
+                      setMirrorError('');
+                      try {
+                        await window.androidDesk.virtual?.restart?.(selectedVirtualId);
+                        await refresh();
+                      } catch (err) {
+                        setMirrorError(err?.message || 'Unable to restart Virtual Android.');
+                      } finally {
+                        setVirtualBootBusy(false);
+                      }
+                    }}
+                    title="Restart Built-in Virtual Android without affecting physical USB mirroring"
+                  >
+                    <RefreshCw size={14} className={virtualBootBusy ? 'spin' : ''} />
+                    {virtualBootBusy ? 'Restarting…' : 'Restart VM'}
+                  </button>
+                ) : !scrcpyRunning ? (
                   <button
                     className="secondary-btn"
                     disabled={!selectedSerial || scrcpyBusy}
@@ -1929,7 +2142,6 @@ function App() {
                     className="primary-btn"
                     disabled={!selectedSerial}
                     onClick={() => {
-                      setFrame('');
                       setMirrorError('');
                       setTouchError('');
                       setKeyboardError('');
@@ -1944,7 +2156,6 @@ function App() {
                     className="secondary-btn"
                     onClick={() => {
                       setMirroring(false);
-                      setFrame('');
                       setMirrorError('');
                       setTouchError('');
                       setKeyboardError('');
@@ -1968,9 +2179,7 @@ function App() {
 
                 <strong>
                   {mirroring
-                    ? mirrorMode === 'stream'
-                      ? `Streaming (${streamMetrics.streamFps} FPS · ${streamMetrics.renderHz} Hz)`
-                      : 'PNG Fallback active'
+                    ? `Streaming (${streamMetrics.streamFps} FPS · ${streamMetrics.renderHz} Hz)`
                     : 'Mirroring stopped'}
                 </strong>
 
@@ -2016,12 +2225,11 @@ function App() {
                   <select
                     className="mirror-select"
                     style={{ height: 29, minWidth: 108, fontSize: 10 }}
-                    value={mirrorMode}
-                    onChange={event => setMirrorMode(event.target.value)}
+                    value="stream"
+                    onChange={() => setMirrorMode('stream')}
                     title="Mirror transport mode"
                   >
                     <option value="stream">H.264 Stream</option>
-                    <option value="png">PNG Fallback</option>
                   </select>
 
                   <select
@@ -2036,6 +2244,26 @@ function App() {
                     <option value={120}>120 FPS</option>
                     <option value={144}>144 Hz</option>
                     <option value={164}>164 Hz</option>
+                  </select>
+
+                  <select
+                    className="mirror-select"
+                    style={{ height: 29, minWidth: 105, fontSize: 10 }}
+                    value={deviceOrientationMode}
+                    onChange={event => {
+                      const nextMode = event.target.value;
+                      setDeviceOrientationMode(nextMode);
+                      if (activeAdbSerial) {
+                        window.androidDesk.setDeviceOrientation?.(activeAdbSerial, nextMode).then(res => {
+                          if (typeof res?.autoRotate === 'boolean') setPhoneAutoRotate(res.autoRotate);
+                        }).catch(() => {});
+                      }
+                    }}
+                    title={phoneAutoRotate ? 'Device orientation (Auto preserves phone sensor rotation)' : 'Phone auto-rotate is off — choose Landscape/Portrait or Auto to re-enable'}
+                  >
+                    <option value="auto">Auto Rotate</option>
+                    <option value="landscape">Landscape</option>
+                    <option value="portrait">Portrait</option>
                   </select>
 
                   {mirrorMode === 'stream' && (
@@ -2079,6 +2307,26 @@ function App() {
                       </label>
                     </div>
                   )}
+
+                  <select
+                    className="mirror-select"
+                    style={{ height: 29, minWidth: 105, fontSize: 10 }}
+                    value={deviceOrientationMode}
+                    onChange={event => {
+                      const nextMode = event.target.value;
+                      setDeviceOrientationMode(nextMode);
+                      if (activeAdbSerial) {
+                        window.androidDesk.setDeviceOrientation?.(activeAdbSerial, nextMode).then(res => {
+                          if (typeof res?.autoRotate === 'boolean') setPhoneAutoRotate(res.autoRotate);
+                        }).catch(() => {});
+                      }
+                    }}
+                    title={phoneAutoRotate ? 'Device orientation (Auto preserves phone sensor rotation)' : 'Phone auto-rotate is off — choose Landscape/Portrait or Auto to re-enable'}
+                  >
+                    <option value="auto">Auto Rotate</option>
+                    <option value="landscape">Landscape</option>
+                    <option value="portrait">Portrait</option>
+                  </select>
 
                   {mirrorMode === 'stream' && (
                     <div className="mirror-hud-sliders" title="Mobile media/game audio on laptop (excludes call audio) + Sound Booster">
@@ -2154,7 +2402,7 @@ function App() {
 
               <div className="mirror-large-body">
                 <div className="mirror-stage">
-                {(mirrorMode === 'stream' && mirroring && selectedSerial) || frame ? (
+                {mirroring && selectedSerial ? (
                   <div
                     ref={mirrorWrapRef}
                     className="mirror-screen-wrap"
@@ -2163,6 +2411,7 @@ function App() {
                     onPointerMove={handleMirrorPointerMove}
                     onPointerUp={handleMirrorPointerUp}
                     onPointerCancel={handleMirrorPointerCancel}
+                    onBlur={handleMirrorPointerCancel}
                     onMouseDown={handleMirrorMouseDown}
                     onMouseUp={handleMirrorMouseUp}
                     onMouseMove={handleMirrorMouseMove}
@@ -2173,41 +2422,21 @@ function App() {
                       event.preventDefault();
                     }}
                   >
-                    {mirrorMode === 'stream' ? (
-                      <StreamCanvas
-                        serial={selectedSerial}
-                        active={mirroring && mirrorMode === 'stream'}
-                        canvasRef={mirrorCanvasRef}
-                        largeScreen={largeMirror}
-                        onDimensions={dims => {
-                          if (!deviceScreenSize) setDeviceScreenSize(dims);
-                        }}
-                        onMetrics={setStreamMetrics}
-                        onError={msg => setMirrorError(msg)}
-                      />
-                    ) : (
-                      <img
-                        ref={mirrorImageRef}
-                        className="mirror-screen"
-                        src={frame}
-                        alt="Interactive Android device screen"
-                        draggable={false}
-                        style={{
-                          '--mirror-ar': deviceScreenSize?.width && deviceScreenSize?.height
-                            ? String(deviceScreenSize.width / deviceScreenSize.height)
-                            : String(16 / 9),
-                          cursor:
-                            keymapMode === 'edit'
-                              ? (placementType ? 'copy' : 'default')
-                              : mirroring
-                                ? 'crosshair'
-                                : 'default',
-                          touchAction: 'none',
-                          userSelect: 'none',
-                          outline: 'none'
-                        }}
-                      />
-                    )}
+                    <StreamCanvas
+                      serial={selectedSerial}
+                      active={mirroring}
+                      isVirtual={isVirtualSelected}
+                      virtualId={selectedVirtualId}
+                      canvasRef={mirrorCanvasRef}
+                      largeScreen={largeMirror}
+                      onDimensions={dims => {
+                        setDeviceScreenSize(prev =>
+                          prev && prev.width === dims.width && prev.height === dims.height ? prev : dims
+                        );
+                      }}
+                      onMetrics={setStreamMetrics}
+                      onError={msg => setMirrorError(msg)}
+                    />
 
                     <MirrorKeymapOverlay
                       profile={activeProfile}
@@ -2307,14 +2536,10 @@ function App() {
               <div className="mirror-footer">
                 <span>
                   {mirroring
-                    ? keymapMode === 'play'
-                      ? aimLocked
-                        ? 'FPS Mouse Aim LOCKED · Press lock key or Esc to release mouse · WASD/keys active'
-                        : 'Play mode active · Click screen to focus · Use mapped keys or press aim lock key'
-                      : keymapMode === 'edit'
-                        ? 'Edit mode · Drag mapped badges on screen or click a control below to configure'
-                        : 'Click screen to focus · Type to enter text · Drag to swipe'
-                    : 'Ready to connect'}
+                    ? `${isVirtualSelected ? 'Built-in Virtual Android' : 'Physical USB'} · ${streamMetrics.streamFps} FPS / ${mirrorFps} target · ${streamMetrics.renderHz} Hz · Render ${streamMetrics.renderMs ?? 0} ms · Dropped ${streamMetrics.droppedFrames ?? 0}${deviceScreenSize ? ` · ${deviceScreenSize.width}×${deviceScreenSize.height}` : ''}`
+                    : virtualBootBusy
+                      ? 'Booting Built-in Virtual Android…'
+                      : 'Ready to connect'}
                 </span>
 
                 {mirrorError && (
@@ -2378,6 +2603,23 @@ function App() {
             emulatorProfile={emulatorProfile}
             setEmulatorProfile={setEmulatorProfile}
             onRefresh={() => handleSampleTelemetry(selectedSerial)}
+          />
+          </div>
+
+          {/* BUILT-IN EMULATOR */}
+          <div className={activePage === 'emulator' ? '' : 'page-hidden'}>
+          <BuiltInEmulatorPanel
+            active={activePage === 'emulator'}
+            sdkStatus={sdkStatus}
+            emulatorCompat={emulatorCompat}
+            systemImages={systemImages}
+            telemetry={telemetry}
+            onInstallOptionalSdk={handleInstallOptionalSdk}
+            onOpenPlayerWorkspace={() => setActivePage('virtual')}
+            onOpenSdkCenter={() => {
+              setActivePage('sdk');
+              refreshSdkStatus(false);
+            }}
           />
           </div>
 

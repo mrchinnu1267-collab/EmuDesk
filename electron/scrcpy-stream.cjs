@@ -2,9 +2,55 @@ const fs = require('node:fs');
 const path = require('node:path');
 const net = require('node:net');
 const crypto = require('node:crypto');
-const { spawn } = require('node:child_process');
+const { spawn, execFileSync } = require('node:child_process');
 
-const PTS_MASK = (1n << 60n) - 1n;
+const DEFAULT_SCRCPY_VERSION = '3.1';
+const scrcpyVersionCache = new Map();
+
+function detectScrcpyServerVersion(serverJar, findScrcpyExe) {
+  const cacheKey = serverJar || 'default';
+  if (scrcpyVersionCache.has(cacheKey)) {
+    return scrcpyVersionCache.get(cacheKey);
+  }
+
+  const exeName = process.platform === 'win32' ? 'scrcpy.exe' : 'scrcpy';
+  const candidates = [];
+  if (serverJar) {
+    candidates.push(path.join(path.dirname(serverJar), exeName));
+  }
+  if (typeof findScrcpyExe === 'function') {
+    try {
+      const found = findScrcpyExe();
+      if (found) candidates.push(found);
+    } catch {
+      // ignore fallback probe failure
+    }
+  }
+
+  let detected = DEFAULT_SCRCPY_VERSION;
+  for (const exe of candidates) {
+    if (!exe || !fs.existsSync(exe)) continue;
+    try {
+      const out = execFileSync(exe, ['--version'], {
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout: 3000
+      });
+      const match = String(out).match(/scrcpy\s+([^\s\r\n]+)/i);
+      if (match && match[1]) {
+        detected = match[1].trim();
+        break;
+      }
+    } catch {
+      // try next candidate
+    }
+  }
+
+  scrcpyVersionCache.set(cacheKey, detected);
+  return detected;
+}
+
+const PTS_MASK = (1n << 62n) - 1n;
 const PACKET_FLAG_CONFIG = 1n << 63n;
 
 function inspectAnnexB(buf) {
@@ -208,7 +254,8 @@ class ScrcpyPacketParser {
       offset = payloadStart + size;
 
       const info = inspectAnnexB(payload);
-      const ptsUs = Number(ptsAndFlags & PTS_MASK);
+      const rawPtsBig = ptsAndFlags & PTS_MASK;
+      const ptsUs = rawPtsBig <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(rawPtsBig) : 0;
 
       this.onPacket({
         isConfig: info.isConfig && !info.isKeyFrame,
@@ -331,6 +378,16 @@ function buildBackOrScreenOnMessage(action) {
   return buf;
 }
 
+function parseWindowOrientation(output = '') {
+  const rotMatch = String(output).match(/mCurrentRotation=ROTATION_(0|90|180|270)/);
+  if (!rotMatch) return null;
+  const degrees = Number(rotMatch[1]);
+  return {
+    degrees,
+    isLandscape: degrees === 90 || degrees === 270
+  };
+}
+
 class ScrcpyStreamManager {
   constructor(getAdbPath, findScrcpyExe, runAdb, log = () => {}) {
     this.getAdbPath = getAdbPath;
@@ -350,6 +407,7 @@ class ScrcpyStreamManager {
 
     const adb = this.getAdbPath();
     const serverJar = findScrcpyServer(this.findScrcpyExe);
+    const serverVersion = detectScrcpyServerVersion(serverJar, this.findScrcpyExe);
     const remoteJar = '/data/local/tmp/desk-scrcpy-server.jar';
     const scid = crypto.randomInt(0x10000000, 0x7fffffff).toString(16).padStart(8, '0');
     const port = await getFreePort();
@@ -371,7 +429,7 @@ class ScrcpyStreamManager {
     const serverArgs = [
       '-s', serial, 'shell',
       `CLASSPATH=${remoteJar}`,
-      'app_process', '/', 'com.genymobile.scrcpy.Server', '5.0.1',
+      'app_process', '/', 'com.genymobile.scrcpy.Server', serverVersion,
       `scid=${scid}`,
       'tunnel_forward=true',
       `audio=${audioEnabled ? 'true' : 'false'}`,
@@ -384,7 +442,7 @@ class ScrcpyStreamManager {
       'video_bit_rate=' + bitRate,
       'send_dummy_byte=true',
       'send_device_meta=false',
-      'send_stream_meta=false',
+      'send_codec_meta=false',
       'send_frame_meta=true',
       'cleanup=true'
     ];
@@ -402,6 +460,8 @@ class ScrcpyStreamManager {
       videoSocket: null,
       audioSocket: null,
       controlSocket: null,
+      orientationTimer: null,
+      lastIsLandscape: null,
       screenWidth,
       screenHeight,
       active: true
@@ -465,6 +525,31 @@ class ScrcpyStreamManager {
       controlSocket.on('error', () => {});
       proc.on('exit', () => cleanup('server-exited'));
 
+      // Sync scrcpy-server video encoder when Android rotates between portrait and landscape
+      // (Android 16 devices may not re-emit SPS/PPS until TYPE_RESET_VIDEO is sent).
+      let checkingOrientation = false;
+      session.orientationTimer = setInterval(async () => {
+        if (!session.active || checkingOrientation) return;
+        checkingOrientation = true;
+        try {
+          const res = await this.runAdb(adb, ['-s', serial, 'shell', 'dumpsys', 'window', 'displays']);
+          if (!session.active) return;
+          const ori = parseWindowOrientation(res?.stdout);
+          if (!ori) return;
+          if (session.lastIsLandscape === null) {
+            session.lastIsLandscape = ori.isLandscape;
+          } else if (ori.isLandscape !== session.lastIsLandscape) {
+            session.lastIsLandscape = ori.isLandscape;
+            this.resetVideo(serial);
+          }
+        } catch {
+          /* ignore transient adb poll errors */
+        } finally {
+          checkingOrientation = false;
+        }
+      }, 900);
+      session.orientationTimer.unref?.();
+
       this.log(`Started ${maxFps} FPS H.264 stream for ${serial} (${maxSize || 'native'}p)`);
       return { started: true, maxFps, screenWidth, screenHeight };
     } catch (err) {
@@ -492,6 +577,10 @@ class ScrcpyStreamManager {
     if (!session?.active || !session.controlSocket?.writable) return false;
     const w = videoWidth || session.videoWidth || session.screenWidth;
     const h = videoHeight || session.videoHeight || session.screenHeight;
+    if (videoWidth && videoHeight) {
+      session.videoWidth = videoWidth;
+      session.videoHeight = videoHeight;
+    }
     const msg = buildScrollMessage(x, y, w, h, hScroll, vScroll, 0);
     session.controlSocket.write(msg);
     return true;
@@ -531,6 +620,10 @@ class ScrcpyStreamManager {
     if (!session) return false;
     session.active = false;
     this.sessions.delete(serial);
+    if (session.orientationTimer) {
+      clearInterval(session.orientationTimer);
+      session.orientationTimer = null;
+    }
 
     try { session.videoSocket?.destroy(); } catch { /* ignore */ }
     try { session.audioSocket?.destroy(); } catch { /* ignore */ }
@@ -581,6 +674,8 @@ module.exports = {
   ScrcpyAudioParser,
   ScrcpyStreamManager,
   findScrcpyServer,
+  detectScrcpyServerVersion,
+  parseWindowOrientation,
   buildScrcpyLaunchArgs,
   buildTouchMessage,
   buildKeycodeMessage,

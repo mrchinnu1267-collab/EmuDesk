@@ -67,6 +67,8 @@ class VirtualFrameStreamManager {
       lastSeq: 0,
       frameTimestamps: [],
       generatedTimestamps: [],
+      lastFrameAtMs: 0,
+      frameTimeMs: 0,
       fps: 0,
       emulatorFps: 0,
       handle: null
@@ -78,6 +80,13 @@ class VirtualFrameStreamManager {
         try {
           const parsed = validateFramePayload(rawFrame);
           const now = Date.now();
+          if (state.lastFrameAtMs > 0) {
+            const delta = Math.max(0, now - state.lastFrameAtMs);
+            state.frameTimeMs = state.frameTimeMs > 0
+              ? Number((state.frameTimeMs * 0.8 + delta * 0.2).toFixed(2))
+              : delta;
+          }
+          state.lastFrameAtMs = now;
           state.frameTimestamps.push(now);
           while (state.frameTimestamps.length && now - state.frameTimestamps[0] > 1000) {
             state.frameTimestamps.shift();
@@ -111,6 +120,7 @@ class VirtualFrameStreamManager {
             emittedAtMs: now,
             fps: state.fps,
             emulatorFps: state.emulatorFps,
+            frameTimeMs: state.frameTimeMs,
             droppedFrames: state.droppedFrames,
             data: parsed.data
           };
@@ -141,10 +151,11 @@ class VirtualFrameStreamManager {
 
   getMetrics(instanceId) {
     const state = this.streams.get(instanceId);
-    if (!state) return { active: false, fps: 0, droppedFrames: 0, queueDepth: 0 };
+    if (!state) return { active: false, fps: 0, frameTimeMs: 0, droppedFrames: 0, queueDepth: 0 };
     return {
       active: true,
       fps: state.fps,
+      frameTimeMs: state.frameTimeMs,
       droppedFrames: state.droppedFrames,
       queueDepth: state.latestFrame ? 1 : 0
     };

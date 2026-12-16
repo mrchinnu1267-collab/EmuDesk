@@ -8,6 +8,8 @@ export default function StreamCanvas({
   serial,
   active,
   canvasRef,
+  isVirtual = false,
+  virtualId = '',
   cursor = 'crosshair',
   largeScreen = false,
   onDimensions,
@@ -22,6 +24,9 @@ export default function StreamCanvas({
   const latestFrameRef = useRef(null);
   const streamFpsCountRef = useRef(0);
   const renderHzCountRef = useRef(0);
+  const droppedCountRef = useRef(0);
+  const renderMsTotalRef = useRef(0);
+  const renderSamplesRef = useRef(0);
 
   // Keep callbacks in refs so parent re-renders (e.g. FPS stats) never tear down VideoDecoder.
   const onDimensionsRef = useRef(onDimensions);
@@ -41,14 +46,21 @@ export default function StreamCanvas({
 
     let disposed = false;
     let lastResetAt = 0;
-    let lastPtsUs = 0;
+    let lastPtsUs = -1;
+    let basePtsUs = null;
     configPacketRef.current = null;
     configuredCodecRef.current = '';
     waitingForKeyRef.current = true;
     streamFpsCountRef.current = 0;
     renderHzCountRef.current = 0;
+    droppedCountRef.current = 0;
+    renderMsTotalRef.current = 0;
+    renderSamplesRef.current = 0;
+    let h264FramesDecoded = 0;
+    let pendingRgba = null;
 
     const requestLiveSync = () => {
+      if (isVirtual) return;
       const now = performance.now();
       if (now - lastResetAt >= 1200) {
         lastResetAt = now;
@@ -78,15 +90,21 @@ export default function StreamCanvas({
             return;
           }
           streamFpsCountRef.current += 1;
+          h264FramesDecoded += 1;
           const prev = latestFrameRef.current;
           latestFrameRef.current = frame;
-          if (prev) prev.close();
+          if (prev) {
+            droppedCountRef.current += 1;
+            prev.close();
+          }
         },
         error: err => {
           if (!disposed) {
             waitingForKeyRef.current = true;
             onErrorRef.current?.(err?.message || 'H.264 video decoder error.');
-            window.androidDesk.resetStreamVideo?.(serial).catch(() => {});
+            if (!isVirtual) {
+              window.androidDesk.resetStreamVideo?.(serial).catch(() => {});
+            }
           }
         }
       });
@@ -103,11 +121,14 @@ export default function StreamCanvas({
       return decoder;
     };
 
-    const unsubscribe = window.androidDesk.onStreamPacket?.(packet => {
-      if (disposed || !packet || packet.serial !== serial) return;
+    const handleVideoPacket = packet => {
+      if (disposed || !packet) return;
       const bytes = packet.data instanceof Uint8Array ? packet.data : new Uint8Array(packet.data);
 
-      if (packet.isConfig) {
+      const isConfig = Boolean(packet.isConfig || packet.type === 'config');
+      const pktPtsUs = packet.ptsUs ?? packet.timestampUs;
+
+      if (isConfig) {
         configPacketRef.current = bytes;
         ensureDecoder(packet.codec, true);
         return;
@@ -147,9 +168,18 @@ export default function StreamCanvas({
         chunkData = combined;
       }
 
-      const rawTs = Number.isFinite(packet.ptsUs) && packet.ptsUs > 0
-        ? packet.ptsUs
-        : Math.round(performance.now() * 1000);
+      let rawTs;
+      if (Number.isSafeInteger(pktPtsUs) && pktPtsUs > 0) {
+        if (basePtsUs === null || pktPtsUs < basePtsUs) {
+          basePtsUs = pktPtsUs;
+        }
+        rawTs = pktPtsUs - basePtsUs;
+      } else {
+        rawTs = Math.round(performance.now() * 1000);
+      }
+      if (!Number.isSafeInteger(rawTs) || rawTs < 0) {
+        rawTs = lastPtsUs + 1;
+      }
       const monotonicTs = rawTs > lastPtsUs ? rawTs : lastPtsUs + 1;
       lastPtsUs = monotonicTs;
 
@@ -167,7 +197,23 @@ export default function StreamCanvas({
         onErrorRef.current?.(err?.message || 'Unable to decode video frame.');
         requestLiveSync();
       }
-    });
+    };
+
+    const unsubscribe = isVirtual
+      ? window.androidDesk.virtual?.onH264Packet?.(packet => {
+          if (packet?.instanceId === virtualId) handleVideoPacket(packet);
+        })
+      : window.androidDesk.onStreamPacket?.(packet => {
+          if (packet?.serial === serial) handleVideoPacket(packet);
+        });
+
+    const unsubRgba = isVirtual
+      ? window.androidDesk.virtual?.onFramePacket?.(frame => {
+          if (disposed || !frame || frame.instanceId !== virtualId || h264FramesDecoded > 0) return;
+          streamFpsCountRef.current += 1;
+          pendingRgba = frame;
+        })
+      : null;
 
     let rafId = 0;
     let cachedCtx = null;
@@ -178,6 +224,7 @@ export default function StreamCanvas({
       const frame = latestFrameRef.current;
       const canvas = canvasRef.current;
       if (frame && canvas) {
+        const t0 = performance.now();
         latestFrameRef.current = null;
         if (canvas.width !== frame.displayWidth || canvas.height !== frame.displayHeight) {
           canvas.width = frame.displayWidth;
@@ -194,6 +241,35 @@ export default function StreamCanvas({
           cachedCtx.drawImage(frame, 0, 0, canvas.width, canvas.height);
         }
         frame.close();
+        renderMsTotalRef.current += performance.now() - t0;
+        renderSamplesRef.current += 1;
+      } else if (isVirtual && pendingRgba && canvas && h264FramesDecoded === 0) {
+        const t0 = performance.now();
+        const rgbaPkt = pendingRgba;
+        pendingRgba = null;
+        const w = rgbaPkt.width || 0;
+        const h = rgbaPkt.height || 0;
+        if (w > 0 && h > 0 && rgbaPkt.rgba) {
+          if (canvas.width !== w || canvas.height !== h) {
+            canvas.width = w;
+            canvas.height = h;
+            const nextDims = { width: w, height: h };
+            setDims(nextDims);
+            onDimensionsRef.current?.(nextDims);
+            cachedCtx = null;
+          }
+          if (!cachedCtx) {
+            cachedCtx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+          }
+          if (cachedCtx) {
+            const bytes = rgbaPkt.rgba instanceof Uint8ClampedArray
+              ? rgbaPkt.rgba
+              : new Uint8ClampedArray(rgbaPkt.rgba.buffer || rgbaPkt.rgba, rgbaPkt.rgba.byteOffset || 0, w * h * 4);
+            cachedCtx.putImageData(new ImageData(bytes, w, h), 0, 0);
+          }
+          renderMsTotalRef.current += performance.now() - t0;
+          renderSamplesRef.current += 1;
+        }
       }
 
       rafId = requestAnimationFrame(renderLoop);
@@ -201,12 +277,20 @@ export default function StreamCanvas({
     rafId = requestAnimationFrame(renderLoop);
 
     const statsTimer = setInterval(() => {
+      const avgRenderMs = renderSamplesRef.current
+        ? Number((renderMsTotalRef.current / renderSamplesRef.current).toFixed(2))
+        : 0;
       onMetricsRef.current?.({
         streamFps: streamFpsCountRef.current,
-        renderHz: renderHzCountRef.current
+        renderHz: renderHzCountRef.current,
+        renderMs: avgRenderMs,
+        droppedFrames: droppedCountRef.current
       });
       streamFpsCountRef.current = 0;
       renderHzCountRef.current = 0;
+      droppedCountRef.current = 0;
+      renderMsTotalRef.current = 0;
+      renderSamplesRef.current = 0;
     }, 1000);
 
     return () => {
@@ -214,6 +298,8 @@ export default function StreamCanvas({
       cancelAnimationFrame(rafId);
       clearInterval(statsTimer);
       unsubscribe?.();
+      unsubRgba?.();
+      pendingRgba = null;
       if (latestFrameRef.current) {
         latestFrameRef.current.close();
         latestFrameRef.current = null;
@@ -223,7 +309,7 @@ export default function StreamCanvas({
       }
       decoderRef.current = null;
     };
-  }, [active, serial, canvasRef]);
+  }, [active, serial, isVirtual, virtualId, canvasRef]);
 
   const aspectRatioValue = dims && dims.width && dims.height
     ? `${dims.width} / ${dims.height}`

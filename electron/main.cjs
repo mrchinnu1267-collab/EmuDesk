@@ -14,6 +14,9 @@ const {
   parseDevices
 } = require('./android-tools.cjs');
 const { BuiltInSdkService } = require('./sdk-service.cjs');
+const { DEVICE_TYPES, buildDualDeviceSnapshot } = require('./dual-device.cjs');
+const { DisplayEngine } = require('./display-engine.cjs');
+const { GpuSelectionEngine } = require('./gpu-engine.cjs');
 const {
   KeymapStore,
   AdbTouchSessionManager
@@ -40,8 +43,36 @@ let tools;
 let keymapStore;
 let userStore;
 let virtualEngineManager;
+let activeDeviceTargetType = DEVICE_TYPES.PHYSICAL;
 let sdkService;
 let sdkInitPromise = null;
+let displayEngine;
+let gpuEngine;
+
+function getGpuEngine() {
+  if (!gpuEngine) {
+    gpuEngine = new GpuSelectionEngine({
+      prefsFile: path.join(app.getPath('userData'), 'gpu-preferences.json')
+    });
+  }
+  return gpuEngine;
+}
+
+function getDisplayEngine() {
+  if (!displayEngine) {
+    displayEngine = new DisplayEngine({
+      prefsFile: path.join(app.getPath('userData'), 'display-preferences.json'),
+      screen,
+      getWindow: () => win,
+      onDisplayChanged: info => {
+        if (win && !win.isDestroyed()) {
+          win.webContents.send('desk:display-changed', info);
+        }
+      }
+    });
+  }
+  return displayEngine;
+}
 
 function resolveBundledToolsDir() {
   if (app.isPackaged && process.resourcesPath) {
@@ -117,6 +148,7 @@ function getVirtualEngineManager() {
         }
       },
       getChildEnv: () => getSdkService().getResolvedPaths().childEnv,
+      gpuEngine: getGpuEngine(),
       runFn: runWithSdkEnv,
       emitFramePacket: packet => {
         if (win && !win.isDestroyed()) {
@@ -1032,6 +1064,57 @@ ipcMain.handle('desk:reset-stream-video', async (_event, rawSerial) => {
   return { reset: streamManager.resetVideo(serial) };
 });
 
+ipcMain.handle('desk:dual-device-status', async (_event, rawContext = {}) => {
+  const { net } = require('electron');
+  const virt = getVirtualEngineManager();
+  const virtualInstances = virt.list();
+  return buildDualDeviceSnapshot({
+    physicalDevices: Array.isArray(rawContext?.physicalDevices) ? rawContext.physicalDevices : [],
+    activePhysicalSerial: typeof rawContext?.activePhysicalSerial === 'string' ? rawContext.activePhysicalSerial : '',
+    physicalMirroring: Boolean(rawContext?.physicalMirroring),
+    virtualInstances,
+    activeVirtualId: typeof rawContext?.activeVirtualId === 'string' ? rawContext.activeVirtualId : '',
+    activeTargetType: activeDeviceTargetType,
+    internetOnline: typeof net?.isOnline === 'function' ? net.isOnline() : true
+  });
+});
+
+ipcMain.handle('desk:set-active-device-target', async (_event, rawType) => {
+  activeDeviceTargetType =
+    rawType === DEVICE_TYPES.VIRTUAL ? DEVICE_TYPES.VIRTUAL : DEVICE_TYPES.PHYSICAL;
+  return { activeTargetType: activeDeviceTargetType };
+});
+
+ipcMain.handle('desk:get-device-orientation', async (_event, rawSerial) => {
+  const serial = validSerial(rawSerial);
+  const adb = requireTool('adb');
+  const [autoRes, userRes, winRes] = await Promise.all([
+    run(adb, ['-s', serial, 'shell', 'settings', 'get', 'system', 'accelerometer_rotation']).catch(() => ({ stdout: '' })),
+    run(adb, ['-s', serial, 'shell', 'settings', 'get', 'system', 'user_rotation']).catch(() => ({ stdout: '' })),
+    run(adb, ['-s', serial, 'shell', 'dumpsys', 'window', 'displays']).catch(() => ({ stdout: '' }))
+  ]);
+  const autoRotate = autoRes.stdout.trim() === '1';
+  const userRotation = Number.parseInt(userRes.stdout.trim(), 10) || 0;
+  const rotMatch = winRes.stdout.match(/mCurrentRotation=ROTATION_(0|90|180|270)/);
+  const deg = rotMatch ? Number(rotMatch[1]) : userRotation * 90;
+  const orientation = deg === 90 ? 'landscape' : deg === 180 ? 'reverse-portrait' : deg === 270 ? 'reverse-landscape' : 'portrait';
+  return { autoRotate, userRotation, rotationDegrees: deg, orientation };
+});
+
+ipcMain.handle('desk:set-device-orientation', async (_event, rawSerial, rawMode) => {
+  const serial = validSerial(rawSerial);
+  const mode = rawMode === 'landscape' || rawMode === 'portrait' ? rawMode : 'auto';
+  const adb = requireTool('adb');
+  if (mode === 'auto') {
+    await run(adb, ['-s', serial, 'shell', 'settings', 'put', 'system', 'accelerometer_rotation', '1']);
+    return { mode, autoRotate: true };
+  }
+  const userRot = mode === 'landscape' ? '1' : '0';
+  await run(adb, ['-s', serial, 'shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0']);
+  await run(adb, ['-s', serial, 'shell', 'settings', 'put', 'system', 'user_rotation', userRot]);
+  return { mode, autoRotate: false, userRotation: Number(userRot) };
+});
+
 // ==========================================
 // MOUSE CLICK -> ANDROID TAP
 // ==========================================
@@ -1649,29 +1732,22 @@ ipcMain.handle('desk:user-remove', async (_event, email) => {
 // APPLICATION LIFECYCLE
 // ==========================================
 
-app.whenReady().then(() => {
+  app.whenReady().then(() => {
   ensureSdkInitialized().catch(error => {
     log(`Built-in SDK initialization error: ${error.message}`, 'warning');
   });
+  const dispEngine = getDisplayEngine();
+  dispEngine.attachListeners();
   registerVirtualEngineIpc(ipcMain, {
     manager: getVirtualEngineManager(),
     dialog,
     getWindow: () => win,
-    getDisplayInfo: () => {
-      const primary = screen.getPrimaryDisplay();
-      const displays = screen.getAllDisplays().map(d => ({
-        id: d.id,
-        width: d.bounds.width,
-        height: d.bounds.height,
-        refreshHz: d.displayFrequency || 60
-      }));
-      return {
-        primaryHz: primary?.displayFrequency || 60,
-        displays
-      };
-    }
+    displayEngine: dispEngine,
+    gpuEngine: getGpuEngine(),
+    getDisplayInfo: () => dispEngine.getInfo()
   });
   createWindow();
+  dispEngine.attachWindow(win);
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

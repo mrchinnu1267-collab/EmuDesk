@@ -1,8 +1,10 @@
+const { resolveEmulatorFpsTarget } = require('../display-engine.cjs');
+
 /**
  * Registers isolated lifecycle, frame, and input IPC channels for the Virtual Android Engine.
  * Does not touch physical-device mirroring, scrcpy, or keymap channels.
  */
-function registerVirtualEngineIpc(ipcMain, { manager, dialog, getWindow, getDisplayInfo } = {}) {
+function registerVirtualEngineIpc(ipcMain, { manager, dialog, getWindow, getDisplayInfo, displayEngine, gpuEngine } = {}) {
   if (!ipcMain || !manager) {
     throw new Error('registerVirtualEngineIpc requires ipcMain and manager.');
   }
@@ -13,6 +15,18 @@ function registerVirtualEngineIpc(ipcMain, { manager, dialog, getWindow, getDisp
       return getDisplayInfo();
     }
     return { primaryHz: 60, displays: [] };
+  });
+
+  ipcMain.handle('desk:virtual-set-display-prefs', async (_event, patch = {}) => {
+    if (displayEngine) {
+      return displayEngine.setPreferences(patch);
+    }
+    return typeof getDisplayInfo === 'function' ? getDisplayInfo() : { primaryHz: 60, displays: [] };
+  });
+
+  ipcMain.handle('desk:virtual-fps-target', async (_event, requestedFps = 60, profileId = 'balanced') => {
+    const info = typeof getDisplayInfo === 'function' ? getDisplayInfo() : { primaryHz: 60 };
+    return resolveEmulatorFpsTarget(requestedFps, info.primaryHz || 60, profileId);
   });
 
   // Lifecycle
@@ -169,6 +183,40 @@ function registerVirtualEngineIpc(ipcMain, { manager, dialog, getWindow, getDisp
 
   ipcMain.handle('desk:virtual-key-text', async (_event, instanceId, text) => {
     return manager.inputEngine.keyText(instanceId, text);
+  });
+
+  ipcMain.handle('desk:virtual-restart', async (_event, instanceId, options) => {
+    const instance = await manager.restart(instanceId, options);
+    return { instance };
+  });
+
+  ipcMain.handle('desk:virtual-logs', async (_event, instanceId) => {
+    return manager.getEmulatorLogs(instanceId);
+  });
+
+  ipcMain.handle('desk:virtual-snapshots', async (_event, instanceId) => {
+    return manager.listSnapshots(instanceId);
+  });
+
+  ipcMain.handle('desk:virtual-snapshot-save', async (_event, instanceId, name) => {
+    return manager.saveSnapshot(instanceId, name);
+  });
+
+  ipcMain.handle('desk:virtual-snapshot-load', async (_event, instanceId, name) => {
+    return manager.loadSnapshot(instanceId, name);
+  });
+
+  ipcMain.handle('desk:virtual-gpu-state', async () => {
+    return gpuEngine ? gpuEngine.getState() : { gpus: [], choices: [], backends: [], gpuSelection: 'auto', backendMode: 'auto' };
+  });
+
+  ipcMain.handle('desk:virtual-gpu-set', async (_event, patch = {}) => {
+    if (!gpuEngine) throw new Error('GPU engine is unavailable.');
+    return gpuEngine.setPreferences(patch);
+  });
+
+  ipcMain.handle('desk:virtual-gpu-telemetry', async () => {
+    return gpuEngine ? gpuEngine.probeTelemetry() : { gpus: [], nvidia: null, ram: null };
   });
 }
 

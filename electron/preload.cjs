@@ -53,6 +53,14 @@ contextBridge.exposeInMainWorld('androidDesk', {
     ipcRenderer.invoke('desk:stop-stream', serial),
   resetStreamVideo: serial =>
     ipcRenderer.invoke('desk:reset-stream-video', serial),
+  getDeviceOrientation: serial =>
+    ipcRenderer.invoke('desk:get-device-orientation', serial),
+  setDeviceOrientation: (serial, mode) =>
+    ipcRenderer.invoke('desk:set-device-orientation', serial, mode),
+  getDualDeviceStatus: (context = {}) =>
+    ipcRenderer.invoke('desk:dual-device-status', context),
+  setActiveDeviceTarget: targetType =>
+    ipcRenderer.invoke('desk:set-active-device-target', targetType),
   onStreamPacket: callback => {
     if (typeof callback !== 'function') throw new TypeError('onStreamPacket requires a callback.');
     const listener = (_event, packet) => callback(packet);
@@ -181,6 +189,17 @@ contextBridge.exposeInMainWorld('androidDesk', {
   // ISOLATED VIRTUAL ANDROID ENGINE
   virtual: {
     getDisplayInfo: () => ipcRenderer.invoke('desk:virtual-display-info'),
+    setDisplayPreferences: patch => ipcRenderer.invoke('desk:virtual-set-display-prefs', patch),
+    resolveFpsTarget: (requestedFps = 60, profileId = 'balanced') =>
+      ipcRenderer.invoke('desk:virtual-fps-target', requestedFps, profileId),
+    onDisplayChanged: callback => {
+      if (typeof callback !== 'function') {
+        throw new TypeError('onDisplayChanged requires a callback function.');
+      }
+      const listener = (_event, info) => callback(info);
+      ipcRenderer.on('desk:display-changed', listener);
+      return () => ipcRenderer.removeListener('desk:display-changed', listener);
+    },
     list: () => ipcRenderer.invoke('desk:virtual-list'),
     create: config => ipcRenderer.invoke('desk:virtual-create', config),
     update: (instanceId, patch) => ipcRenderer.invoke('desk:virtual-update', instanceId, patch),
@@ -188,6 +207,14 @@ contextBridge.exposeInMainWorld('androidDesk', {
     delete: (instanceId, options) => ipcRenderer.invoke('desk:virtual-delete', instanceId, options),
     start: (instanceId, options) => ipcRenderer.invoke('desk:virtual-start', instanceId, options),
     stop: (instanceId, options) => ipcRenderer.invoke('desk:virtual-stop', instanceId, options),
+    restart: (instanceId, options) => ipcRenderer.invoke('desk:virtual-restart', instanceId, options),
+    getLogs: instanceId => ipcRenderer.invoke('desk:virtual-logs', instanceId),
+    listSnapshots: instanceId => ipcRenderer.invoke('desk:virtual-snapshots', instanceId),
+    saveSnapshot: (instanceId, name) => ipcRenderer.invoke('desk:virtual-snapshot-save', instanceId, name),
+    loadSnapshot: (instanceId, name) => ipcRenderer.invoke('desk:virtual-snapshot-load', instanceId, name),
+    getGpuState: () => ipcRenderer.invoke('desk:virtual-gpu-state'),
+    setGpuPreferences: patch => ipcRenderer.invoke('desk:virtual-gpu-set', patch),
+    getGpuTelemetry: () => ipcRenderer.invoke('desk:virtual-gpu-telemetry'),
     status: instanceId => ipcRenderer.invoke('desk:virtual-status', instanceId),
     install: (instanceId, apkPath) => ipcRenderer.invoke('desk:virtual-install', instanceId, apkPath),
     frameStart: (instanceId, formatOptions) => ipcRenderer.invoke('desk:virtual-frame-start', instanceId, formatOptions),

@@ -15,8 +15,11 @@ const {
   resolveAppMetadata
 } = require('./app-catalog.cjs');
 
+const { resolveEmulatorGpuLaunch } = require('../gpu-engine.cjs');
 const VALID_ABIS = new Set(['x86_64', 'arm64-v8a']);
-const VALID_GPU_MODES = new Set(['auto', 'swiftshader', 'angle']);
+const VALID_GPU_MODES = new Set(['auto', 'host', 'swiftshader', 'angle']);
+const VALID_PERF_PROFILES = new Set(['balanced', 'performance', 'adaptive']);
+const SNAPSHOT_NAME_RE = /^[a-zA-Z0-9_-]{1,48}$/;
 const INSTANCE_ID_RE = /^[a-zA-Z0-9_-]{3,48}$/;
 const SYSTEM_IMAGE_RE = /^system-images;[\w.-]+;[\w.-]+;[\w.-]+$/;
 
@@ -44,7 +47,7 @@ function validateManagedConfig(raw, { requireName = false } = {}) {
   if (raw.height !== undefined) validateIntRange(raw.height, 'Display height', 480, 3840);
   if (raw.dpi !== undefined) validateIntRange(raw.dpi, 'DPI', 120, 640);
   if (raw.gpuMode !== undefined && !VALID_GPU_MODES.has(raw.gpuMode)) {
-    throw new Error('Graphics renderer must be auto, angle, or swiftshader.');
+    throw new Error('Graphics renderer must be auto, host, angle, or swiftshader.');
   }
   if (raw.systemImage && !SYSTEM_IMAGE_RE.test(raw.systemImage)) {
     throw new Error('Invalid system image package identifier.');
@@ -52,6 +55,7 @@ function validateManagedConfig(raw, { requireName = false } = {}) {
 }
 
 function gpuModeToAvdValue(gpuMode) {
+  if (gpuMode === 'host') return 'host';
   if (gpuMode === 'angle') return 'angle_indirect';
   if (gpuMode === 'swiftshader') return 'swiftshader_indirect';
   return 'auto';
@@ -59,6 +63,7 @@ function gpuModeToAvdValue(gpuMode) {
 
 function avdValueToGpuMode(val = '') {
   const lower = String(val).toLowerCase();
+  if (lower === 'host') return 'host';
   if (lower.includes('angle')) return 'angle';
   if (lower.includes('swiftshader')) return 'swiftshader';
   return 'auto';
@@ -117,6 +122,8 @@ function sanitizeInstanceRecord(raw) {
     height: clampInt(raw.height, 480, 3840, 2400),
     dpi: clampInt(raw.dpi, 120, 640, 420),
     gpuMode: VALID_GPU_MODES.has(raw.gpuMode) ? raw.gpuMode : 'auto',
+    gpuSelection: typeof raw.gpuSelection === 'string' && raw.gpuSelection ? raw.gpuSelection : 'auto',
+    performanceProfile: VALID_PERF_PROFILES.has(raw.performanceProfile) ? raw.performanceProfile : 'balanced',
     systemImage: typeof raw.systemImage === 'string' && SYSTEM_IMAGE_RE.test(raw.systemImage)
       ? raw.systemImage
       : '',
@@ -146,6 +153,7 @@ class VirtualEngineManager {
       : (process.env.ANDROID_AVD_HOME || path.join(os.homedir(), '.android', 'avd'));
     this.getToolPath = options.getToolPath || (() => null);
     this.getChildEnv = options.getChildEnv || null;
+    this.gpuEngine = options.gpuEngine || null;
     this.spawnFn = options.spawnFn || spawn;
     this.runFn = options.runFn || defaultRun;
     this.existsFn = options.existsFn || fs.existsSync;
@@ -155,6 +163,7 @@ class VirtualEngineManager {
     this.baseGrpcPort = clampInt(options.baseGrpcPort, 8650, 8900, 8650);
 
     this.sessions = new Map();
+    this.instanceLogs = new Map();
     this.reservedPorts = new Set();
     this.grpcClients = new Map();
     this.frameStream = new VirtualFrameStreamManager({
@@ -455,6 +464,7 @@ class VirtualEngineManager {
       adbPort: session?.adbPort || null,
       grpcPort: session?.grpcPort || null,
       adbSerial: session ? `emulator-${session.consolePort}` : null,
+      resolvedGpu: session?.resolvedGpu || null,
       lastError: session?.lastError || null
     };
   }
@@ -578,11 +588,17 @@ class VirtualEngineManager {
         const env = { ...baseEnv, ANDROID_AVD_HOME: this.avdHome };
         const useCmd = process.platform === 'win32' && /\.(bat|cmd)$/i.test(avdmanager);
         const cmd = useCmd ? 'cmd.exe' : avdmanager;
+        const cmdLine = `"\"${avdmanager}\" create avd --force -n ${record.avdName} -k \"${record.systemImage}\" -d pixel_7"`;
         const args = useCmd
-          ? ['/d', '/s', '/c', avdmanager, 'create', 'avd', '--force', '-n', record.avdName, '-k', record.systemImage, '-d', 'pixel_7']
+          ? ['/d', '/s', '/c', cmdLine]
           : ['create', 'avd', '--force', '-n', record.avdName, '-k', record.systemImage, '-d', 'pixel_7'];
         await new Promise((resolve, reject) => {
-          const child = this.spawnFn(cmd, args, { windowsHide: true, env, stdio: ['pipe', 'pipe', 'pipe'] });
+          const child = this.spawnFn(cmd, args, {
+            windowsHide: true,
+            windowsVerbatimArguments: useCmd,
+            env,
+            stdio: ['pipe', 'pipe', 'pipe']
+          });
           let stderr = '';
           child.stderr?.on('data', d => { stderr += d.toString(); });
           child.on('error', reject);
@@ -846,11 +862,29 @@ class VirtualEngineManager {
     const gpuMode = VALID_GPU_MODES.has(options.gpuMode)
       ? options.gpuMode
       : (VALID_GPU_MODES.has(record.gpuMode) ? record.gpuMode : 'auto');
+    const gpuSelection = typeof options.gpuSelection === 'string'
+      ? options.gpuSelection
+      : (record.gpuSelection || 'auto');
+
+    let resolvedGpu = null;
+    if (this.gpuEngine) {
+      const gpuState = await this.gpuEngine.getState().catch(() => null);
+      if (gpuState) {
+        resolvedGpu = resolveEmulatorGpuLaunch({
+          gpuSelection: gpuSelection !== 'auto' ? gpuSelection : gpuState.gpuSelection,
+          gpuMode: gpuMode !== 'auto' ? gpuMode : gpuState.backendMode,
+          gpus: gpuState.gpus,
+          benchmarkWinner: gpuState.benchmarkWinner
+        });
+      }
+    }
+
     const ports = this._allocatePorts();
     const inferredSdk = path.resolve(path.dirname(emulator), '..');
     const baseEnv = this.getChildEnv ? this.getChildEnv() : process.env;
     const env = {
       ...baseEnv,
+      ...(resolvedGpu?.envPatch || {}),
       ANDROID_SDK_ROOT: baseEnv.ANDROID_SDK_ROOT || inferredSdk,
       ANDROID_HOME: baseEnv.ANDROID_HOME || inferredSdk,
       ANDROID_AVD_HOME: targetAvdHome
@@ -863,8 +897,10 @@ class VirtualEngineManager {
       '-memory', String(record.ramMb),
       '-cores', String(record.cpuCores)
     ];
-    if (gpuMode !== 'auto') {
-      args.push('-gpu', gpuMode === 'swiftshader' ? 'swiftshader_indirect' : 'angle_indirect');
+    const effectiveGpuFlag = resolvedGpu?.emulatorGpuFlag
+      || (gpuMode === 'host' ? 'host' : gpuMode === 'swiftshader' ? 'swiftshader_indirect' : gpuMode === 'angle' ? 'angle_indirect' : 'auto');
+    if (effectiveGpuFlag && effectiveGpuFlag !== 'auto') {
+      args.push('-gpu', effectiveGpuFlag);
     }
     if (options.headless) {
       args.push('-no-window');
@@ -896,17 +932,34 @@ class VirtualEngineManager {
       consolePort: ports.consolePort,
       adbPort: ports.adbPort,
       grpcPort: ports.grpcPort,
+      resolvedGpu,
       child,
       logTail: '',
       lastError: null
     };
     this.sessions.set(instanceId, session);
 
+    const appendInstanceLog = text => {
+      const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      if (!lines.length) return;
+      const existingLogs = this.instanceLogs.get(instanceId) || [];
+      existingLogs.push(...lines.map(line => `[${new Date().toLocaleTimeString()}] ${line}`));
+      if (existingLogs.length > 200) {
+        existingLogs.splice(0, existingLogs.length - 200);
+      }
+      this.instanceLogs.set(instanceId, existingLogs);
+    };
+    appendInstanceLog(`Starting ${record.name} (gpu=${gpuMode}, profile=${record.performanceProfile || 'balanced'}, ports=${ports.consolePort}/${ports.grpcPort})`);
+
     child.stdout?.on('data', chunk => {
-      session.logTail = (session.logTail + chunk.toString()).slice(-2048);
+      const text = chunk.toString();
+      session.logTail = (session.logTail + text).slice(-2048);
+      appendInstanceLog(text);
     });
     child.stderr?.on('data', chunk => {
-      session.logTail = (session.logTail + chunk.toString()).slice(-2048);
+      const text = chunk.toString();
+      session.logTail = (session.logTail + text).slice(-2048);
+      appendInstanceLog(text);
     });
 
     child.on('error', err => {
@@ -945,9 +998,10 @@ class VirtualEngineManager {
     this._cleanupSessionTransports(instanceId);
 
     const adb = this.getToolPath('adb');
-    if (adb && !options.force) {
+    if (adb && session.consolePort) {
       try {
         await this.runFn(adb, ['-s', `emulator-${session.consolePort}`, 'emu', 'kill']);
+        await new Promise(r => setTimeout(r, 400));
       } catch {
         /* fallback to process kill below */
       }
@@ -968,6 +1022,15 @@ class VirtualEngineManager {
         } catch {
           /* ignore if already exited */
         }
+      }
+      if (session.consolePort) {
+        try {
+          await this.runFn('powershell.exe', [
+            '-NoProfile',
+            '-Command',
+            `Get-CimInstance Win32_Process -Filter "Name like 'qemu%'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match '${session.consolePort}' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`
+          ]);
+        } catch { /* ignore */ }
       }
     }
 
@@ -1177,6 +1240,88 @@ class VirtualEngineManager {
     for (const id of ids) {
       await this.stop(id, { force: true }).catch(() => {});
     }
+  }
+
+  async restart(rawInstanceId, options = {}) {
+    const instanceId = this._validateInstanceId(rawInstanceId);
+    if (this.sessions.has(instanceId)) {
+      await this.stop(instanceId, { force: Boolean(options.force) });
+      await new Promise(r => setTimeout(r, 350));
+    }
+    return this.start(instanceId, options);
+  }
+
+  getEmulatorLogs(rawInstanceId) {
+    const instanceId = this._validateInstanceId(rawInstanceId);
+    const session = this.sessions.get(instanceId);
+    return {
+      instanceId,
+      lines: [...(this.instanceLogs.get(instanceId) || [])],
+      lastError: session?.lastError || null
+    };
+  }
+
+  async listSnapshots(rawInstanceId) {
+    const instanceId = this._validateInstanceId(rawInstanceId);
+    const summary = this.status(instanceId);
+    if (summary.state === 'running' && summary.adbSerial) {
+      const adb = this.getToolPath('adb');
+      if (adb) {
+        try {
+          const res = await this.runFn(adb, ['-s', summary.adbSerial, 'emu', 'avd', 'snapshot', 'list']);
+          const lines = String(res.stdout || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+          const snapshots = [];
+          for (const line of lines) {
+            const m = line.match(/^\d+\s+([^\s]+)\s+/);
+            if (m && m[1] !== 'TAG') snapshots.push(m[1]);
+          }
+          return { instanceId, snapshots, source: 'console' };
+        } catch {
+          /* fall back to disk scan below for managed instances */
+        }
+      }
+    }
+    if (summary.source !== 'managed') {
+      return { instanceId, snapshots: [], source: 'android-studio-readonly' };
+    }
+    const snapDir = path.join(this.avdHome, `${summary.avdName}.avd`, 'snapshots');
+    if (!this.existsFn(snapDir)) return { instanceId, snapshots: [], source: 'disk' };
+    const snapshots = fs.readdirSync(snapDir, { withFileTypes: true })
+      .filter(d => d.isDirectory())
+      .map(d => d.name);
+    return { instanceId, snapshots, source: 'disk' };
+  }
+
+  async saveSnapshot(rawInstanceId, rawName) {
+    const instanceId = this._validateInstanceId(rawInstanceId);
+    const name = typeof rawName === 'string' ? rawName.trim() : '';
+    if (!SNAPSHOT_NAME_RE.test(name)) {
+      throw new Error('Snapshot name must be 1-48 alphanumeric, underscore, or hyphen characters.');
+    }
+    const summary = this.status(instanceId);
+    if (summary.state !== 'running' || !summary.adbSerial) {
+      throw new Error('Start the virtual device before saving a snapshot.');
+    }
+    const adb = this.getToolPath('adb');
+    if (!adb) throw new Error('ADB binary not found.');
+    await this.runFn(adb, ['-s', summary.adbSerial, 'emu', 'avd', 'snapshot', 'save', name]);
+    return { instanceId, saved: true, name };
+  }
+
+  async loadSnapshot(rawInstanceId, rawName) {
+    const instanceId = this._validateInstanceId(rawInstanceId);
+    const name = typeof rawName === 'string' ? rawName.trim() : '';
+    if (!SNAPSHOT_NAME_RE.test(name)) {
+      throw new Error('Invalid snapshot name.');
+    }
+    const summary = this.status(instanceId);
+    if (summary.state !== 'running' || !summary.adbSerial) {
+      throw new Error('Start the virtual device before loading a snapshot.');
+    }
+    const adb = this.getToolPath('adb');
+    if (!adb) throw new Error('ADB binary not found.');
+    await this.runFn(adb, ['-s', summary.adbSerial, 'emu', 'avd', 'snapshot', 'load', name]);
+    return { instanceId, loaded: true, name };
   }
 }
 

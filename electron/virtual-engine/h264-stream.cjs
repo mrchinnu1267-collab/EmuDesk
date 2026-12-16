@@ -198,7 +198,7 @@ class VirtualH264StreamManager {
         'tunnel_forward=true',
         'audio=false',
         'video=true',
-        'control=false',
+        'control=true',
         'video_codec=h264',
         `max_fps=${maxFps}`,
         `max_size=${maxSize}`,
@@ -217,6 +217,9 @@ class VirtualH264StreamManager {
         port,
         proc,
         socket: null,
+        controlSocket: null,
+        orientationTimer: null,
+        lastIsLandscape: null,
         active: true,
         timestamps: [],
         fps: 0,
@@ -249,6 +252,39 @@ class VirtualH264StreamManager {
         }
         session.socket = socket;
         socket.setNoDelay(true);
+
+        // Connect control socket (for TYPE_RESET_VIDEO on Android rotation).
+        const ctrlSock = net.createConnection({ host: '127.0.0.1', port });
+        ctrlSock.setNoDelay(true);
+        ctrlSock.on('error', () => {});
+        session.controlSocket = ctrlSock;
+
+        let checkingOri = false;
+        session.orientationTimer = setInterval(async () => {
+          if (!session.active || checkingOri) return;
+          checkingOri = true;
+          try {
+            const res = await this.runFn(adb, ['-s', adbSerial, 'shell', 'dumpsys', 'window', 'displays']);
+            if (!session.active) return;
+            const rotMatch = String(res?.stdout || '').match(/mCurrentRotation=ROTATION_(0|90|180|270)/);
+            if (!rotMatch) return;
+            const deg = Number(rotMatch[1]);
+            const isLand = deg === 90 || deg === 270;
+            if (session.lastIsLandscape === null) {
+              session.lastIsLandscape = isLand;
+            } else if (isLand !== session.lastIsLandscape) {
+              session.lastIsLandscape = isLand;
+              if (session.controlSocket?.writable) {
+                session.controlSocket.write(Buffer.from([17])); // TYPE_RESET_VIDEO
+              }
+            }
+          } catch {
+            /* ignore transient adb poll */
+          } finally {
+            checkingOri = false;
+          }
+        }, 900);
+        session.orientationTimer.unref?.();
 
         const parser = new VirtualH264Parser(pkt => {
           if (!session.active) return;
@@ -311,7 +347,12 @@ class VirtualH264StreamManager {
     if (!session) return false;
     session.active = false;
     this.sessions.delete(instanceId);
+    if (session.orientationTimer) {
+      clearInterval(session.orientationTimer);
+      session.orientationTimer = null;
+    }
     try { session.socket?.destroy(); } catch {}
+    try { session.controlSocket?.destroy(); } catch {}
     try {
       if (session.proc && session.proc.exitCode === null && !session.proc.killed) {
         session.proc.kill();

@@ -171,13 +171,58 @@ class BuiltInSdkService {
     });
   }
 
+  _syncDirSafely(srcDir, destDir) {
+    if (!fs.existsSync(srcDir)) return;
+    fs.mkdirSync(destDir, { recursive: true });
+    for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+      const srcPath = path.join(srcDir, entry.name);
+      const destPath = path.join(destDir, entry.name);
+      if (entry.isDirectory()) {
+        this._syncDirSafely(srcPath, destPath);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      if (fs.existsSync(destPath)) {
+        try {
+          const srcMeta = computeFileSha256(srcPath);
+          const destMeta = computeFileSha256(destPath);
+          if (srcMeta.size === destMeta.size && srcMeta.sha256 === destMeta.sha256) {
+            continue;
+          }
+        } catch {
+          // fall through to copy
+        }
+      }
+      try {
+        fs.copyFileSync(srcPath, destPath);
+      } catch (err) {
+        if ((err.code === 'EPERM' || err.code === 'EBUSY') && /^adb(\.exe)?$/i.test(entry.name)) {
+          try {
+            execFileSync(destPath, ['kill-server'], { windowsHide: true, timeout: 3000 });
+          } catch {
+            // ignore kill-server errors
+          }
+          if (this.platform === 'win32') {
+            try {
+              execFileSync('taskkill', ['/F', '/IM', 'adb.exe'], { windowsHide: true, timeout: 3000 });
+            } catch {
+              // ignore if not running
+            }
+          }
+          fs.copyFileSync(srcPath, destPath);
+        } else {
+          throw err;
+        }
+      }
+    }
+  }
+
   _seedFromBundled(force = false) {
     const bundledManifest = this._readManifest(this.bundledManifestPath);
     const managedManifest = this._readManifest(this.managedManifestPath);
     const versionMismatch =
       Boolean(bundledManifest?.sdkVersion) &&
-      (managedManifest?.sdkVersion !== bundledManifest?.sdkVersion ||
-        managedManifest?.generatedAt !== bundledManifest?.generatedAt);
+      managedManifest?.sdkVersion !== bundledManifest?.sdkVersion;
 
     const exe = this.platform === 'win32' ? '.exe' : '';
     const bundledPt = path.join(this.bundledSdkDir, 'platform-tools');
@@ -189,13 +234,13 @@ class BuiltInSdkService {
       !fs.existsSync(path.join(managedPt, `fastboot${exe}`));
 
     if (fs.existsSync(bundledPt) && needsPt) {
-      fs.cpSync(bundledPt, managedPt, { recursive: true, force: true });
+      this._syncDirSafely(bundledPt, managedPt);
     }
 
     const bundledLicenses = path.join(this.bundledSdkDir, 'licenses');
     const managedLicenses = path.join(this.managedSdkDir, 'licenses');
     if (fs.existsSync(bundledLicenses) && (force || versionMismatch || !fs.existsSync(path.join(managedLicenses, 'README-LICENSES.txt')))) {
-      fs.cpSync(bundledLicenses, managedLicenses, { recursive: true, force: true });
+      this._syncDirSafely(bundledLicenses, managedLicenses);
     }
 
     const bundledLicenseDoc = path.join(this.bundledToolsDir, 'LICENSES-THIRD-PARTY.md');
@@ -211,10 +256,10 @@ class BuiltInSdkService {
       !fs.existsSync(path.join(this.managedScrcpyDir, 'scrcpy-server'));
 
     if (fs.existsSync(this.bundledScrcpyDir) && needsScrcpy) {
-      fs.cpSync(this.bundledScrcpyDir, this.managedScrcpyDir, { recursive: true, force: true });
+      this._syncDirSafely(this.bundledScrcpyDir, this.managedScrcpyDir);
     }
 
-    if (bundledManifest && (force || versionMismatch || !fs.existsSync(this.managedManifestPath))) {
+    if (bundledManifest && (force || versionMismatch || managedManifest?.generatedAt !== bundledManifest?.generatedAt || !fs.existsSync(this.managedManifestPath))) {
       fs.copyFileSync(this.bundledManifestPath, this.managedManifestPath);
     }
   }
@@ -511,7 +556,7 @@ class BuiltInSdkService {
     }
     const requested = Array.isArray(options.packages) && options.packages.length > 0
       ? options.packages.map(String)
-      : ['emulator', 'platforms;android-35', 'build-tools;35.0.0'];
+      : ['emulator', 'platforms;android-35', 'build-tools;35.0.0', 'system-images;android-35;google_apis;x86_64'];
 
     for (const pkg of requested) {
       if (pkg.includes('google_apis_playstore')) {
@@ -572,38 +617,46 @@ class BuiltInSdkService {
 
     options.onProgress?.(`Installing optional SDK packages (${requested.join(', ')})...`);
     const useCmd = this.platform === 'win32' && /\.(bat|cmd)$/i.test(sdkmanagerPath);
+    const pkgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'emudesk-sdk-pkgs-'));
+    const pkgFile = path.join(pkgDir, 'packages.txt');
+    fs.writeFileSync(pkgFile, requested.join('\n') + '\n', 'utf8');
+
     const bin = useCmd ? 'cmd.exe' : sdkmanagerPath;
     const args = useCmd
-      ? ['/d', '/s', '/c', sdkmanagerPath, `--sdk_root=${this.managedSdkDir}`, ...requested]
-      : [`--sdk_root=${this.managedSdkDir}`, ...requested];
+      ? ['/d', '/s', '/c', sdkmanagerPath, `--sdk_root=${this.managedSdkDir}`, `--package_file=${pkgFile}`]
+      : [`--sdk_root=${this.managedSdkDir}`, `--package_file=${pkgFile}`];
 
-    await new Promise((resolve, reject) => {
-      const child = this.spawnFn(bin, args, {
-        windowsHide: true,
-        env: this.getResolvedPaths().childEnv,
-        stdio: ['pipe', 'pipe', 'pipe']
+    try {
+      await new Promise((resolve, reject) => {
+        const child = this.spawnFn(bin, args, {
+          windowsHide: true,
+          env: this.getResolvedPaths().childEnv,
+          stdio: ['pipe', 'pipe', 'pipe']
+        });
+        let errBuf = '';
+        child.stdout?.on('data', d => {
+          const line = String(d).trim();
+          if (line) options.onProgress?.(line.slice(-140));
+        });
+        child.stderr?.on('data', d => {
+          errBuf += String(d);
+        });
+        child.on('error', reject);
+        // Confirm user-consented standard Android SDK license prompts via stdin
+        try {
+          for (let i = 0; i < 16; i++) child.stdin?.write('y\n');
+          child.stdin?.end();
+        } catch {
+          /* ignore broken pipe */
+        }
+        child.on('close', code => {
+          if (code === 0) resolve();
+          else reject(new Error(errBuf.trim() || `sdkmanager exited with code ${code}`));
+        });
       });
-      let errBuf = '';
-      child.stdout?.on('data', d => {
-        const line = String(d).trim();
-        if (line) options.onProgress?.(line.slice(-140));
-      });
-      child.stderr?.on('data', d => {
-        errBuf += String(d);
-      });
-      child.on('error', reject);
-      // Confirm user-consented standard Android SDK license prompts via stdin
-      try {
-        for (let i = 0; i < 12; i++) child.stdin?.write('y\n');
-        child.stdin?.end();
-      } catch {
-        /* ignore broken pipe */
-      }
-      child.on('close', code => {
-        if (code === 0) resolve();
-        else reject(new Error(errBuf.trim() || `sdkmanager exited with code ${code}`));
-      });
-    });
+    } finally {
+      fs.rmSync(pkgDir, { recursive: true, force: true });
+    }
 
     return this.getStatus({ verifyChecksums: true });
   }
@@ -827,8 +880,17 @@ class BuiltInSdkService {
     const stageDir = path.join(parent, `.tmp-${path.basename(destDir)}-${Date.now()}`);
     fs.rmSync(stageDir, { recursive: true, force: true });
     fs.cpSync(srcDir, stageDir, { recursive: true, force: true });
-    fs.rmSync(destDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
-    fs.renameSync(stageDir, destDir);
+    try {
+      fs.rmSync(destDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
+      fs.renameSync(stageDir, destDir);
+    } catch (err) {
+      if (err.code === 'EPERM' || err.code === 'EBUSY') {
+        this._syncDirSafely(stageDir, destDir);
+        fs.rmSync(stageDir, { recursive: true, force: true });
+      } else {
+        throw err;
+      }
+    }
   }
 
   validateRuntimeDependencies() {
@@ -927,6 +989,23 @@ class BuiltInSdkService {
       emulatorVersion: status.emulatorVersion,
       platforms: status.platforms,
       buildTools: status.buildTools
+    };
+  }
+
+  verifyOptionalComponents() {
+    const resolved = this.getResolvedPaths();
+    const checks = {
+      emulator: Boolean(resolved.tools.emulator && fs.existsSync(resolved.tools.emulator)),
+      cmdlineTools: Boolean(resolved.tools.sdkmanager && fs.existsSync(resolved.tools.sdkmanager)),
+      platforms: listInstalledDirVersions(this.managedSdkDir, 'platforms').length > 0,
+      buildTools: listInstalledDirVersions(this.managedSdkDir, 'build-tools').length > 0,
+      systemImages: listInstalledSystemImages(this.managedSdkDir).length > 0
+    };
+    const missing = Object.entries(checks).filter(([, ok]) => !ok).map(([k]) => k);
+    return {
+      ready: missing.length === 0,
+      checks,
+      missing
     };
   }
 

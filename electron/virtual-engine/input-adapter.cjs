@@ -1,5 +1,43 @@
 const MAX_POINTER_ID = 15;
 
+// Maps Android KeyEvent codes (passed by UI/Keymap) to Linux Evdev scancodes for Emulator gRPC.
+const ANDROID_TO_EVDEV = Object.freeze({
+  4: 158,   // KEYCODE_BACK -> KEY_BACK
+  3: 172,   // KEYCODE_HOME -> KEY_HOMEPAGE
+  187: 580, // KEYCODE_APP_SWITCH -> KEY_APPSELECT
+  66: 28,   // KEYCODE_ENTER -> KEY_ENTER
+  160: 96,  // KEYCODE_NUMPAD_ENTER -> KEY_KPENTER
+  67: 14,   // KEYCODE_DEL -> KEY_BACKSPACE
+  112: 111, // KEYCODE_FORWARD_DEL -> KEY_DELETE
+  61: 15,   // KEYCODE_TAB -> KEY_TAB
+  62: 57,   // KEYCODE_SPACE -> KEY_SPACE
+  111: 1,   // KEYCODE_ESCAPE -> KEY_ESC
+  19: 103,  // KEYCODE_DPAD_UP -> KEY_UP
+  20: 108,  // KEYCODE_DPAD_DOWN -> KEY_DOWN
+  21: 105,  // KEYCODE_DPAD_LEFT -> KEY_LEFT
+  22: 106,  // KEYCODE_DPAD_RIGHT -> KEY_RIGHT
+  122: 102, // KEYCODE_MOVE_HOME -> KEY_HOME
+  123: 107, // KEYCODE_MOVE_END -> KEY_END
+  92: 104,  // KEYCODE_PAGE_UP -> KEY_PAGEUP
+  93: 109,  // KEYCODE_PAGE_DOWN -> KEY_PAGEDOWN
+  124: 110, // KEYCODE_INSERT -> KEY_INSERT
+  59: 42,   // KEYCODE_SHIFT_LEFT -> KEY_LEFTSHIFT
+  60: 54,   // KEYCODE_SHIFT_RIGHT -> KEY_RIGHTSHIFT
+  113: 29,  // KEYCODE_CTRL_LEFT -> KEY_LEFTCTRL
+  114: 97,  // KEYCODE_CTRL_RIGHT -> KEY_RIGHTCTRL
+  57: 56,   // KEYCODE_ALT_LEFT -> KEY_LEFTALT
+  58: 100,  // KEYCODE_ALT_RIGHT -> KEY_RIGHTALT
+  115: 58,  // KEYCODE_CAPS_LOCK -> KEY_CAPSLOCK
+  24: 115,  // KEYCODE_VOLUME_UP -> KEY_VOLUMEUP
+  25: 114,  // KEYCODE_VOLUME_DOWN -> KEY_VOLUMEDOWN
+  7: 11, 8: 2, 9: 3, 10: 4, 11: 5, 12: 6, 13: 7, 14: 8, 15: 9, 16: 10, // 0..9
+  29: 30, 30: 48, 31: 46, 32: 32, 33: 18, 34: 33, 35: 34, 36: 35, 37: 23, // A..I
+  38: 36, 39: 37, 40: 38, 41: 50, 42: 49, 43: 24, 44: 25, 45: 16, 46: 19, // J..R
+  47: 31, 48: 20, 49: 22, 50: 47, 51: 17, 52: 45, 53: 21, 54: 44,         // S..Z
+  69: 12, 70: 13, 71: 26, 72: 27, 73: 43, 74: 39, 75: 40, 68: 41, 55: 51, 56: 52, 76: 53,
+  131: 59, 132: 60, 133: 61, 134: 62, 135: 63, 136: 64, 137: 65, 138: 66, 139: 67, 140: 68, 141: 87, 142: 88
+});
+
 function validCoord(value, name) {
   const num = Number(value);
   if (!Number.isFinite(num) || num < 0 || num > 8192) {
@@ -159,15 +197,21 @@ class VirtualInputEngine {
       throw new Error('Invalid keycode.');
     }
     const client = this.getGrpcClient(instanceId);
-    const eventType = action === 1 ? 'keyup' : 'keydown';
+    const eventType =
+      action === 1 || action === 'keyup'
+        ? 'keyup'
+        : action === 'keypress'
+          ? 'keypress'
+          : 'keydown';
+    const evdevCode = ANDROID_TO_EVDEV[keycode] || keycode;
     await client.sendKey({
       codeType: 'Evdev',
       eventType,
-      keyCode: keycode,
+      keyCode: evdevCode,
       key: typeof key === 'string' ? key : '',
       text: ''
     });
-    return { ok: true, eventType, keycode };
+    return { ok: true, eventType, keycode, evdevCode };
   }
 
   async keyText(instanceId, text) {
@@ -228,6 +272,7 @@ class VirtualInputEngine {
 
 module.exports = {
   VirtualInputEngine,
+  ANDROID_TO_EVDEV,
   validCoord,
   validPointerId
 };

@@ -143,7 +143,7 @@ export default function VirtualAndroidPage({
   // Viewport & genuine stream metrics state (never fabricated)
   const [resolutionMode, setResolutionMode] = useState('720p');
   const [targetFpsMode, setTargetFpsMode] = useState('auto');
-  const [transportMode, setTransportMode] = useState('auto'); // 'auto' | 'rgba' | 'h264'
+  const [transportMode, setTransportMode] = useState('h264'); // 'h264' | 'auto' | 'rgba'
   const [qualityMode, setQualityMode] = useState('high');
   const [audioEnabled, setAudioEnabled] = useState(true);
   const [audioMuted, setAudioMuted] = useState(false);
@@ -2324,8 +2324,8 @@ export default function VirtualAndroidPage({
                 aria-label="Virtual transport"
                 style={{ minWidth: 96 }}
               >
-                <option value="auto">Auto (H.264)</option>
-                <option value="h264">H.264 Only</option>
+                <option value="h264">H.264 Stream</option>
+                <option value="auto">Auto (H.264 + Fallback)</option>
                 <option value="rgba">RGBA8888</option>
               </select>
 
