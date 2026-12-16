@@ -64,3 +64,11 @@ test('VirtualInputEngine translates Android keycodes to Evdev and handles keyup 
     ['Evdev', 'keyup', 17]
   ]);
 });
+
+test('src/main.jsx routedApi provides all KeymapRuntime touch/tap/swipe methods for Play mode', () => {
+  const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.jsx'), 'utf8');
+  for (const method of ['keymapTouchDown:', 'keymapTouchMove:', 'keymapTouchUp:', 'keymapTap:', 'keymapSwipe:']) {
+    assert.equal(mainSrc.includes(method), true, `Missing ${method} in routedApi`);
+  }
+  assert.equal(mainSrc.includes('onWindowKeyDown'), true);
+});

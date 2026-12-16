@@ -673,6 +673,48 @@ function App() {
     };
 
     const routedApi = {
+      keymapTouchDown: (serial, x, y, legacyFallback = false, pointerId = 0, w, h) => {
+        if (String(serial).startsWith('virtual:')) {
+          const vid = String(serial).slice(8);
+          const pt = scaleToVirtual(x, y, w, h);
+          return window.androidDesk.virtual?.touchDown(vid, pointerId, pt.x, pt.y);
+        }
+        return window.androidDesk.keymapTouchDown(serial, x, y, legacyFallback, pointerId, w, h);
+      },
+      keymapTouchMove: (serial, x, y, legacyFallback = false, pointerId = 0, w, h) => {
+        if (String(serial).startsWith('virtual:')) {
+          const vid = String(serial).slice(8);
+          const pt = scaleToVirtual(x, y, w, h);
+          return window.androidDesk.virtual?.touchMove(vid, pointerId, pt.x, pt.y);
+        }
+        return window.androidDesk.keymapTouchMove(serial, x, y, legacyFallback, pointerId, w, h);
+      },
+      keymapTouchUp: (serial, x, y, legacyFallback = false, pointerId = 0, w, h) => {
+        if (String(serial).startsWith('virtual:')) {
+          const vid = String(serial).slice(8);
+          const pt = scaleToVirtual(x, y, w, h);
+          return window.androidDesk.virtual?.touchUp(vid, pointerId, pt.x, pt.y);
+        }
+        return window.androidDesk.keymapTouchUp(serial, x, y, legacyFallback, pointerId, w, h);
+      },
+      keymapTap: (serial, x, y, pointerId = 9, w, h) => {
+        if (String(serial).startsWith('virtual:')) {
+          const vid = String(serial).slice(8);
+          const pt = scaleToVirtual(x, y, w, h);
+          return window.androidDesk.virtual?.touchTap(vid, pointerId, pt.x, pt.y);
+        }
+        return window.androidDesk.keymapTap(serial, x, y, pointerId, w, h);
+      },
+      keymapSwipe: (serial, x1, y1, x2, y2, duration = 220, w, h) => {
+        if (String(serial).startsWith('virtual:')) {
+          const vid = String(serial).slice(8);
+          const canvas = mirrorCanvasRef.current;
+          const p1 = scaleToVirtual(x1, y1, w || canvas?.width, h || canvas?.height);
+          const p2 = scaleToVirtual(x2, y2, w || canvas?.width, h || canvas?.height);
+          return window.androidDesk.virtual?.touchSwipe(vid, p1.x, p1.y, p2.x, p2.y, duration);
+        }
+        return window.androidDesk.keymapSwipe(serial, x1, y1, x2, y2, duration, w, h);
+      },
       mirrorTouch: (serial, action, pointerId, x, y, w, h) => {
         if (String(serial).startsWith('virtual:')) {
           const vid = String(serial).slice(8);
@@ -752,6 +794,14 @@ function App() {
         runtime.handleMouseUp(event);
       }
     };
+    const onWindowKeyDown = event => {
+      const st = keymapStateRef.current;
+      if (st.activePage !== 'overview' || st.mode !== 'play' || !st.mirroring || !st.serial) return;
+      if (mirrorWrapRef.current?.contains(event.target)) return;
+      const tag = event.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      runtime.handleKeyDown(event);
+    };
     const onWindowKeyUp = event => {
       if (keymapStateRef.current.activePage === 'overview' && keymapStateRef.current.mode === 'play') {
         runtime.handleKeyUp(event);
@@ -771,6 +821,7 @@ function App() {
     document.addEventListener('pointerlockchange', onPointerLockChange);
     window.addEventListener('blur', onBlur);
     window.addEventListener('mouseup', onWindowMouseUp);
+    window.addEventListener('keydown', onWindowKeyDown);
     window.addEventListener('keyup', onWindowKeyUp);
     window.addEventListener('mousemove', onWindowMouseMove);
 
@@ -778,6 +829,7 @@ function App() {
       document.removeEventListener('pointerlockchange', onPointerLockChange);
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('mouseup', onWindowMouseUp);
+      window.removeEventListener('keydown', onWindowKeyDown);
       window.removeEventListener('keyup', onWindowKeyUp);
       window.removeEventListener('mousemove', onWindowMouseMove);
       runtime.releaseAll();
@@ -787,6 +839,8 @@ function App() {
   useEffect(() => {
     if (activePage !== 'overview' || keymapMode !== 'play' || !mirroring || !selectedSerial) {
       keymapRuntimeRef.current?.releaseAll();
+    } else {
+      requestAnimationFrame(() => mirrorWrapRef.current?.focus({ preventScroll: true }));
     }
   }, [activePage, keymapMode, mirroring, selectedSerial]);
 
