@@ -19,10 +19,3 @@ if not exist "%~dp0dist\index.html" (
     exit /b 1
   )
 )
-
-if exist "%~dp0node_modules\electron\dist\electron.exe" (
-  start "" "%~dp0node_modules\electron\dist\electron.exe" "%~dp0."
-) else (
-  call npm.cmd start
-  if errorlevel 1 pause
-)

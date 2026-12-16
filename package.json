@@ -10,13 +10,15 @@
     "build": "vite build",
     "start": "node scripts/launch-electron.cjs",
     "test": "node --test",
-    "pack:dir": "npm run build && electron-builder --dir",
-    "dist:win": "npm run build && electron-builder --win nsis zip",
+    "pack:dir": "npm run bundle:tools && npm run build && electron-builder --dir",
+    "dist:win": "npm run bundle:tools && npm run build && electron-builder --win nsis zip",
     "dist:appx": "npm run build && electron-builder --win appx",
     "bundle:tools": "node scripts/bundle-tools.cjs",
     "release:all": "powershell -ExecutionPolicy Bypass -File scripts/release-all.ps1"
   },
   "dependencies": {
+    "@grpc/grpc-js": "^1.14.7",
+    "@grpc/proto-loader": "^0.8.1",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"

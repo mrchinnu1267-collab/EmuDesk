@@ -2,8 +2,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 
-const CONTROL_TYPES = new Set(['tap', 'crazyTap', 'joystick', 'aim', 'swipe', 'macro']);
+const CONTROL_TYPES = new Set(['tap', 'crazyTap', 'joystick', 'dpad', 'aim', 'swipe', 'skill', 'macro']);
 const CROSSHAIR_STYLES = new Set(['cross', 'dot', 'circle']);
+const GAMEPAD_STICK_MODES = new Set(['joystick', 'dpad', 'disabled']);
+const GAMEPAD_RIGHT_STICK_MODES = new Set(['aim', 'skill', 'disabled']);
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
@@ -94,6 +96,26 @@ function sanitizeControl(raw, index = 0) {
         endY: normalizedCoord(raw.endY, base.y),
         duration: clamp(Math.round(Number(raw.duration) || 220), 40, 3000)
       };
+    case 'dpad':
+      return {
+        ...base,
+        upKey: cleanKeyCode(raw.upKey, 'ArrowUp'),
+        downKey: cleanKeyCode(raw.downKey, 'ArrowDown'),
+        leftKey: cleanKeyCode(raw.leftKey, 'ArrowLeft'),
+        rightKey: cleanKeyCode(raw.rightKey, 'ArrowRight'),
+        radius: clamp(normalizedCoord(raw.radius, 0.11), 0.04, 0.35),
+        diagonal: raw.diagonal !== false,
+        steps: clamp(Math.round(Number(raw.steps) || 4), 1, 10)
+      };
+    case 'skill':
+      return {
+        ...base,
+        key: cleanKeyCode(raw.key, 'KeyQ'),
+        cancelKey: cleanKeyCode(raw.cancelKey, ''),
+        radius: clamp(normalizedCoord(raw.radius, 0.14), 0.04, 0.38),
+        sensitivity: clamp(Number(raw.sensitivity) || 1.2, 0.2, 5),
+        activationMode: raw.activationMode === 'quick' ? 'quick' : 'hold'
+      };
     case 'macro': {
       const rawSteps = Array.isArray(raw.steps) ? raw.steps.slice(0, 24) : [];
       const steps = rawSteps
@@ -133,6 +155,51 @@ function sanitizeControl(raw, index = 0) {
   }
 }
 
+function sanitizeGamepadConfig(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const rawOffsets = raw.axisOffsets && typeof raw.axisOffsets === 'object' ? raw.axisOffsets : {};
+  const rawMappings = Array.isArray(raw.buttonMappings) ? raw.buttonMappings.slice(0, 24) : [];
+  const buttonMappings = rawMappings
+    .map(entry => {
+      if (!entry || typeof entry !== 'object') return null;
+      if (entry.buttonIndex === null || entry.buttonIndex === undefined || entry.buttonIndex === '') return null;
+      const buttonIndex = clamp(Math.round(Number(entry.buttonIndex)), 0, 16);
+      if (!Number.isFinite(buttonIndex)) return null;
+      const action = entry.action === 'key' ? 'key' : 'tap';
+      return {
+        buttonIndex,
+        action,
+        label: cleanLabel(entry.label, `Button ${buttonIndex}`),
+        x: normalizedCoord(entry.x, 0.8),
+        y: normalizedCoord(entry.y, 0.7),
+        holdMode: entry.holdMode === 'instant' ? 'instant' : 'hold',
+        key: cleanKeyCode(entry.key, 'Space')
+      };
+    })
+    .filter(Boolean);
+
+  return {
+    enabled: raw.enabled !== false,
+    deadZone: clamp(Number(raw.deadZone) || 0.15, 0.02, 0.5),
+    sensitivity: clamp(Number(raw.sensitivity) || 1.3, 0.2, 4),
+    leftStickMode: GAMEPAD_STICK_MODES.has(raw.leftStickMode) ? raw.leftStickMode : 'joystick',
+    stickX: normalizedCoord(raw.stickX, 0.17),
+    stickY: normalizedCoord(raw.stickY, 0.74),
+    stickRadius: clamp(normalizedCoord(raw.stickRadius, 0.12), 0.04, 0.35),
+    rightStickMode: GAMEPAD_RIGHT_STICK_MODES.has(raw.rightStickMode) ? raw.rightStickMode : 'aim',
+    rightStickX: normalizedCoord(raw.rightStickX, 0.7),
+    rightStickY: normalizedCoord(raw.rightStickY, 0.46),
+    rightStickRadius: clamp(normalizedCoord(raw.rightStickRadius, 0.16), 0.05, 0.45),
+    axisOffsets: {
+      lx: clamp(Number(rawOffsets.lx) || 0, -0.3, 0.3),
+      ly: clamp(Number(rawOffsets.ly) || 0, -0.3, 0.3),
+      rx: clamp(Number(rawOffsets.rx) || 0, -0.3, 0.3),
+      ry: clamp(Number(rawOffsets.ry) || 0, -0.3, 0.3)
+    },
+    buttonMappings
+  };
+}
+
 function sanitizeProfile(raw, index = 0) {
   if (!raw || typeof raw !== 'object') {
     throw new Error('Invalid keymap profile object.');
@@ -147,8 +214,9 @@ function sanitizeProfile(raw, index = 0) {
   const packageName = typeof raw.packageName === 'string' && /^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/.test(raw.packageName.trim())
     ? raw.packageName.trim()
     : '';
+  const gamepad = raw.gamepad && typeof raw.gamepad === 'object' ? sanitizeGamepadConfig(raw.gamepad) : null;
 
-  return {
+  const result = {
     id,
     name: cleanLabel(raw.name, `Profile ${index + 1}`),
     packageName,
@@ -163,6 +231,10 @@ function sanitizeProfile(raw, index = 0) {
     },
     controls
   };
+  if (gamepad) {
+    result.gamepad = gamepad;
+  }
+  return result;
 }
 
 function createDefaultProfiles() {
@@ -606,6 +678,7 @@ module.exports = {
   AdbTouchSessionManager,
   createDefaultProfiles,
   sanitizeControl,
+  sanitizeGamepadConfig,
   sanitizeProfile,
   computeJoystickPoint,
   interpolatePoints,

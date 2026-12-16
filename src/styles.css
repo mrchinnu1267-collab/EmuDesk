@@ -182,8 +182,10 @@ body {
 }
 
 .help-card a,
+.help-card .help-link,
 .setup-copy a,
-.empty-state a {
+.empty-state a,
+.empty-state .help-link {
   font-size: 10px;
   font-weight: 600;
   color: #cbd5e1;
@@ -191,11 +193,17 @@ body {
   display: flex;
   align-items: center;
   gap: 3px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
 }
 
 .help-card a:hover,
+.help-card .help-link:hover,
 .setup-copy a:hover,
-.empty-state a:hover {
+.empty-state a:hover,
+.empty-state .help-link:hover {
   color: #f8fafc;
 }
 
@@ -720,9 +728,40 @@ td {
   color: #34d399;
 }
 
+.pill.warn {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+}
+
 .pill.muted {
   background: #161d2b;
   color: #64748b;
+}
+
+.sdk-path-value {
+  display: block;
+  word-break: break-all;
+  color: #cbd5e1;
+  margin-top: 2px;
+}
+
+.sdk-consent-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #0d1017;
+  border: 1px solid #1b2230;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #cbd5e1;
+  cursor: pointer;
+}
+
+.sdk-consent-box input {
+  margin-top: 2px;
+  accent-color: #2563eb;
 }
 
 .mono {

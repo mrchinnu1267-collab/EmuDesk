@@ -1,4 +1,6 @@
 const os = require('node:os');
+const fs = require('node:fs');
+const { execFile } = require('node:child_process');
 
 const EMULATOR_PROFILES = {
   balanced: {
@@ -103,10 +105,113 @@ function parseOpenglVersion(rawValue) {
   return `OpenGL ES ${major}.${minor}`;
 }
 
+function defaultCheckWindowsVirtualization() {
+  if (process.platform !== 'win32') {
+    return Promise.resolve({
+      virtualizationSupported: 'unknown',
+      firmwareEnabled: 'unknown',
+      hypervisorAvailable: 'unknown',
+      source: 'non-windows'
+    });
+  }
+  return new Promise(resolve => {
+    execFile(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-Command',
+        "$cs = Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue; $cpu = Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Select-Object -First 1; [pscustomobject]@{ hypervisor=$cs.HypervisorPresent; virtFirmware=$cpu.VirtualizationFirmwareEnabled; secondLevel=$cpu.SecondLevelAddressTranslationExtensions } | ConvertTo-Json -Compress"
+      ],
+      { windowsHide: true, timeout: 4000 },
+      (err, stdout) => {
+        if (err || !stdout) {
+          resolve({
+            virtualizationSupported: 'unknown',
+            firmwareEnabled: 'unknown',
+            hypervisorAvailable: 'unknown',
+            source: 'unavailable'
+          });
+          return;
+        }
+        try {
+          const parsed = JSON.parse(stdout.trim());
+          const firmwareEnabled = typeof parsed.virtFirmware === 'boolean' ? parsed.virtFirmware : 'unknown';
+          const hypervisorAvailable = typeof parsed.hypervisor === 'boolean' ? parsed.hypervisor : 'unknown';
+          const virtualizationSupported = firmwareEnabled === true || hypervisorAvailable === true || parsed.secondLevel === true
+            ? true
+            : (firmwareEnabled === false ? false : 'unknown');
+          resolve({
+            virtualizationSupported,
+            firmwareEnabled,
+            hypervisorAvailable,
+            source: 'win32-cim'
+          });
+        } catch {
+          resolve({
+            virtualizationSupported: 'unknown',
+            firmwareEnabled: 'unknown',
+            hypervisorAvailable: 'unknown',
+            source: 'parse-error'
+          });
+        }
+      }
+    );
+  });
+}
+
+async function getEmulatorCompatibility(options = {}) {
+  const host = getHostMetrics();
+  const targetPath = options.targetPath || os.homedir();
+  let freeDiskMb = 0;
+  try {
+    const stat = fs.statfsSync(targetPath);
+    freeDiskMb = Math.round((Number(stat.bavail) * Number(stat.bsize)) / (1024 * 1024));
+  } catch {
+    freeDiskMb = 0;
+  }
+
+  const virtFn = options.checkVirtualizationFn || defaultCheckWindowsVirtualization;
+  const virt = await virtFn();
+  const minRamOk = host.totalRamMb >= 4096;
+  const minDiskOk = freeDiskMb === 0 ? true : freeDiskMb >= 4096;
+  const virtOk = virt.virtualizationSupported === true || virt.firmwareEnabled === true || virt.hypervisorAvailable === true;
+
+  const notes = [];
+  if (!virtOk) {
+    notes.push(
+      virt.virtualizationSupported === false
+        ? 'Hardware virtualization (VT-x / AMD-V) appears disabled in BIOS/UEFI. Physical phone USB debugging and mirroring still work.'
+        : 'Hardware virtualization status could not be confirmed automatically.'
+    );
+  }
+  if (!minRamOk) {
+    notes.push(`System RAM (${host.totalRamMb} MB) is below 4096 MB recommended for Android Emulator.`);
+  }
+  if (freeDiskMb > 0 && freeDiskMb < 4096) {
+    notes.push(`Free disk space (${freeDiskMb} MB) is below 4096 MB recommended for AVD images.`);
+  }
+
+  return {
+    platform: host.platform,
+    cpuModel: host.cpuModel,
+    cpuCores: host.cpuCores,
+    totalRamMb: host.totalRamMb,
+    freeRamMb: host.freeRamMb,
+    freeDiskMb,
+    virtualizationSupported: virt.virtualizationSupported,
+    firmwareEnabled: virt.firmwareEnabled,
+    hypervisorAvailable: virt.hypervisorAvailable,
+    hardwareReady: Boolean(virtOk && minRamOk && minDiskOk),
+    emulatorBinaryInstalled: Boolean(options.emulatorAvailable),
+    notes
+  };
+}
+
 module.exports = {
   EMULATOR_PROFILES,
   getEmulatorProfileArgs,
   getHostMetrics,
+  getEmulatorCompatibility,
   parseMeminfo,
   parseLoadAvg,
   parseDisplayRefresh,

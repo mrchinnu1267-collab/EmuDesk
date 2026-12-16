@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { Crosshair, Eye, Flame, Focus, Move, MousePointerClick, Repeat, Route, Zap } from 'lucide-react';
+import { Compass, Crosshair, Eye, Flame, Focus, Move, MousePointerClick, Repeat, Route, Target, Zap } from 'lucide-react';
 import { clamp01, CONTROL_META, formatKeyCode } from '../keymap/presets.js';
 
 function ControlBadge({ control, selected, active, activeIds, editMode, onPointerDown }) {
@@ -26,6 +26,75 @@ function ControlBadge({ control, selected, active, activeIds, editMode, onPointe
         <span className="km-joy-dir km-joy-right">{formatKeyCode(control.rightKey)}</span>
         <span className="km-joy-center">
           <Move size={13} />
+        </span>
+      </div>
+    );
+  }
+
+  if (control.type === 'dpad') {
+    const diameterPct = `${Math.round((control.radius || 0.11) * 200)}%`;
+    return (
+      <div
+        className={`km-node km-joystick ${selected ? 'selected' : ''} ${active ? 'active' : ''}`}
+        style={{
+          left: `${control.x * 100}%`,
+          top: `${control.y * 100}%`,
+          width: diameterPct,
+          aspectRatio: '1 / 1',
+          borderColor: selected ? '#2563eb' : '#0ea5e9',
+          background: active ? 'rgba(14, 165, 233, 0.22)' : 'rgba(14, 165, 233, 0.1)',
+          pointerEvents: editMode ? 'auto' : 'none'
+        }}
+        onPointerDown={event => onPointerDown(event, control.id, 'main')}
+        title={`${control.label} (${control.diagonal === false ? '4-Way' : '8-Way'})`}
+      >
+        <span className="km-joy-dir km-joy-up">{formatKeyCode(control.upKey)}</span>
+        <span className="km-joy-dir km-joy-down">{formatKeyCode(control.downKey)}</span>
+        <span className="km-joy-dir km-joy-left">{formatKeyCode(control.leftKey)}</span>
+        <span className="km-joy-dir km-joy-right">{formatKeyCode(control.rightKey)}</span>
+        <span className="km-joy-center" title={control.diagonal === false ? '4-way' : '8-way'}>
+          <Compass size={13} />
+        </span>
+      </div>
+    );
+  }
+
+  if (control.type === 'skill') {
+    const diameterPct = `${Math.round((control.radius || 0.14) * 200)}%`;
+    return (
+      <div
+        className={`km-node km-joystick ${selected ? 'selected' : ''} ${active ? 'active' : ''}`}
+        style={{
+          left: `${control.x * 100}%`,
+          top: `${control.y * 100}%`,
+          width: diameterPct,
+          aspectRatio: '1 / 1',
+          borderStyle: 'dashed',
+          borderColor: selected ? '#2563eb' : '#ec4899',
+          background: active ? 'rgba(236, 72, 153, 0.24)' : 'rgba(236, 72, 153, 0.1)',
+          pointerEvents: editMode ? 'auto' : 'none'
+        }}
+        onPointerDown={event => onPointerDown(event, control.id, 'main')}
+        title={`${control.label} (${formatKeyCode(control.key)} · ${control.activationMode === 'quick' ? 'Quick' : 'Hold-Aim'})`}
+      >
+        <span
+          className="km-joy-center"
+          style={{
+            minWidth: 42,
+            height: 24,
+            padding: '0 6px',
+            borderRadius: 999,
+            background: '#ec4899',
+            color: '#fff',
+            fontSize: 11,
+            fontWeight: 700,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 4
+          }}
+        >
+          <Target size={11} />
+          {formatKeyCode(control.key)}
         </span>
       </div>
     );

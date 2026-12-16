@@ -41,15 +41,20 @@ export class KeymapRuntime {
     this.tapHeldCoords = new Map();
     this.crazyTimers = new Map();
     this.joystickStates = new Map();
+    this.dpadStates = new Map();
+    this.skillStates = new Map();
     this.macroRunning = new Set();
     this.aimState = null;
     this.aimRafId = 0;
     this.freeLookState = null;
     this.aimFireState = null;
     this.aimScopePt = null;
+    this.lastCursorPos = null;
     this.activeTouchOwner = null;
     this.tapPointerIds = new Map();
     this.nextTapPointerId = 6;
+    this.skillPointerIds = new Map();
+    this.nextSkillPointerId = 11;
   }
 
   _getTapPointerId(id) {
@@ -59,6 +64,15 @@ export class KeymapRuntime {
       this.tapPointerIds.set(id, slot);
     }
     return this.tapPointerIds.get(id);
+  }
+
+  _getSkillPointerId(id) {
+    if (!this.skillPointerIds.has(id)) {
+      const slot = this.nextSkillPointerId;
+      this.nextSkillPointerId = slot >= 12 ? 11 : slot + 1;
+      this.skillPointerIds.set(id, slot);
+    }
+    return this.skillPointerIds.get(id);
   }
 
   _notifyActive() {
@@ -86,8 +100,11 @@ export class KeymapRuntime {
     const profile = this.getProfile();
     if (!profile?.controls?.length) return false;
     return profile.controls.some(ctrl => {
-      if (ctrl.type === 'joystick') {
+      if (ctrl.type === 'joystick' || ctrl.type === 'dpad') {
         return [ctrl.upKey, ctrl.downKey, ctrl.leftKey, ctrl.rightKey].includes(code);
+      }
+      if (ctrl.type === 'skill') {
+        return ctrl.key === code || (Boolean(ctrl.cancelKey) && ctrl.cancelKey === code && this.skillStates.has(ctrl.id));
       }
       if (ctrl.type === 'aim') {
         return (
@@ -321,9 +338,48 @@ export class KeymapRuntime {
   }
 
   handleMouseMove(event) {
+    if (typeof event?.clientX === 'number' && typeof event?.clientY === 'number') {
+      this.lastCursorPos = { clientX: event.clientX, clientY: event.clientY };
+    }
+
     const serial = this.getSerial();
     const size = this.getScreenSize();
     if (!serial || !size?.width || !size?.height) return;
+
+    if (this.skillStates.size > 0) {
+      const legacy = this.getLegacyFallback();
+      const pointerLocked = typeof document !== 'undefined' && Boolean(document.pointerLockElement);
+      for (const st of this.skillStates.values()) {
+        if (st.cancelled) continue;
+        const sens = clamp(Number(st.control.sensitivity) || 1.2, 0.2, 5);
+        if (!pointerLocked && typeof event?.clientX === 'number' && typeof event?.clientY === 'number') {
+          if (st.anchorClientX == null || st.anchorClientY == null) {
+            st.anchorClientX = event.clientX;
+            st.anchorClientY = event.clientY;
+          }
+          st.dx = (event.clientX - st.anchorClientX) * sens;
+          st.dy = (event.clientY - st.anchorClientY) * sens;
+        } else {
+          st.dx += (event?.movementX || 0) * sens;
+          st.dy += (event?.movementY || 0) * sens;
+        }
+        const dist = Math.hypot(st.dx, st.dy);
+        let vx = st.dx;
+        let vy = st.dy;
+        if (dist > st.radiusPx && dist > 0) {
+          const scale = st.radiusPx / dist;
+          vx *= scale;
+          vy *= scale;
+        }
+        const nx = clamp(Math.round(st.originX + vx), 0, size.width - 1);
+        const ny = clamp(Math.round(st.originY + vy), 0, size.height - 1);
+        if (nx !== st.currentX || ny !== st.currentY) {
+          st.currentX = nx;
+          st.currentY = ny;
+          this._send(() => this.api.keymapTouchMove(serial, nx, ny, legacy, st.pointerId, size.width, size.height));
+        }
+      }
+    }
 
     const dx = event.movementX || 0;
     const dy = event.movementY || 0;
@@ -443,6 +499,62 @@ export class KeymapRuntime {
         continue;
       }
 
+      if (ctrl.type === 'dpad') {
+        const dirKey =
+          ctrl.upKey === code ? 'up' :
+          ctrl.downKey === code ? 'down' :
+          ctrl.leftKey === code ? 'left' :
+          ctrl.rightKey === code ? 'right' : null;
+        if (dirKey) {
+          this._updateDpad(ctrl, dirKey, true);
+        }
+        continue;
+      }
+
+      if (ctrl.type === 'skill') {
+        if (ctrl.cancelKey && ctrl.cancelKey === code && this.skillStates.has(ctrl.id)) {
+          const st = this.skillStates.get(ctrl.id);
+          this.skillStates.delete(ctrl.id);
+          this.activeIds.delete(ctrl.id);
+          this._send(async () => {
+            await this.api.keymapTouchMove(serial, st.originX, st.originY, legacy, st.pointerId, st.width, st.height);
+            await this.api.keymapTouchUp(serial, st.originX, st.originY, legacy, st.pointerId, st.width, st.height);
+          });
+          continue;
+        }
+        if (ctrl.key === code && !this.skillStates.has(ctrl.id)) {
+          const pt = this._toScreen(ctrl.x, ctrl.y);
+          if (!pt) continue;
+          const pid = this._getSkillPointerId(ctrl.id);
+          if (ctrl.activationMode === 'quick') {
+            this.activeIds.add(ctrl.id);
+            this._send(() => this.api.keymapTap(serial, pt.x, pt.y, pid, pt.width, pt.height));
+            continue;
+          }
+          const radiusPx = Math.max(20, Math.round((ctrl.radius || 0.14) * Math.min(pt.width, pt.height)));
+          this.activeIds.add(ctrl.id);
+          this.activeTouchOwner = ctrl.id;
+          this.skillStates.set(ctrl.id, {
+            control: ctrl,
+            pointerId: pid,
+            originX: pt.x,
+            originY: pt.y,
+            currentX: pt.x,
+            currentY: pt.y,
+            dx: 0,
+            dy: 0,
+            width: pt.width,
+            height: pt.height,
+            radiusPx,
+            anchorClientX: this.lastCursorPos?.clientX ?? null,
+            anchorClientY: this.lastCursorPos?.clientY ?? null,
+            cancelled: false
+          });
+          this._send(() => this.api.keymapTouchDown(serial, pt.x, pt.y, legacy, pid, pt.width, pt.height));
+        }
+        continue;
+      }
+
       if (ctrl.key !== code) continue;
 
       if (ctrl.type === 'tap') {
@@ -533,6 +645,32 @@ export class KeymapRuntime {
         continue;
       }
 
+      if (ctrl.type === 'dpad') {
+        const dirKey =
+          ctrl.upKey === code ? 'up' :
+          ctrl.downKey === code ? 'down' :
+          ctrl.leftKey === code ? 'left' :
+          ctrl.rightKey === code ? 'right' : null;
+        if (dirKey) {
+          this._updateDpad(ctrl, dirKey, false);
+        }
+        continue;
+      }
+
+      if (ctrl.type === 'skill') {
+        if (ctrl.key === code) {
+          this.activeIds.delete(ctrl.id);
+          const st = this.skillStates.get(ctrl.id);
+          if (st) {
+            this.skillStates.delete(ctrl.id);
+            if (serial && !st.cancelled) {
+              this._send(() => this.api.keymapTouchUp(serial, st.currentX, st.currentY, legacy, st.pointerId, st.width, st.height));
+            }
+          }
+        }
+        continue;
+      }
+
       if (ctrl.key !== code) continue;
 
       if (ctrl.type === 'tap') {
@@ -616,6 +754,87 @@ export class KeymapRuntime {
         await this.api.keymapTouchMove(serial, ix, iy, legacy, 1, center.width, center.height);
       }
     });
+    this._notifyActive();
+  }
+
+  _updateDpad(ctrl, dirKey, pressed) {
+    const serial = this.getSerial();
+    const center = this._toScreen(ctrl.x, ctrl.y);
+    if (!serial || !center) return;
+
+    const legacy = this.getLegacyFallback();
+    let state = this.dpadStates.get(ctrl.id);
+    if (!state) {
+      state = {
+        dirs: { up: false, down: false, left: false, right: false },
+        order: [],
+        fingerDown: false,
+        currentX: center.x,
+        currentY: center.y,
+        queue: Promise.resolve()
+      };
+      this.dpadStates.set(ctrl.id, state);
+    }
+
+    state.dirs[dirKey] = pressed;
+    state.order = state.order.filter(k => k !== dirKey);
+    if (pressed) {
+      state.order.push(dirKey);
+    }
+
+    const activeDirs = ctrl.diagonal === false
+      ? {
+          up: state.order[state.order.length - 1] === 'up',
+          down: state.order[state.order.length - 1] === 'down',
+          left: state.order[state.order.length - 1] === 'left',
+          right: state.order[state.order.length - 1] === 'right'
+        }
+      : state.dirs;
+
+    const anyHeld = activeDirs.up || activeDirs.down || activeDirs.left || activeDirs.right;
+
+    if (!anyHeld) {
+      this.activeIds.delete(ctrl.id);
+      if (state.fingerDown) {
+        state.fingerDown = false;
+        const upX = state.currentX;
+        const upY = state.currentY;
+        state.currentX = center.x;
+        state.currentY = center.y;
+        const nextTask = state.queue.then(() => this.api.keymapTouchUp(serial, upX, upY, legacy, 10, center.width, center.height));
+        state.queue = nextTask.catch(() => {});
+        this._send(() => nextTask);
+      }
+      this._notifyActive();
+      return;
+    }
+
+    this.activeIds.add(ctrl.id);
+    const radiusPx = Math.max(24, Math.round((ctrl.radius || 0.11) * Math.min(center.width, center.height)));
+    const target = computeJoystickPoint(center.x, center.y, radiusPx, activeDirs, center.width, center.height);
+    const wasDown = state.fingerDown;
+    const fromX = wasDown ? state.currentX : center.x;
+    const fromY = wasDown ? state.currentY : center.y;
+    const steps = clamp(Number(ctrl.steps) || 4, 1, 10);
+
+    state.fingerDown = true;
+    state.currentX = target.x;
+    state.currentY = target.y;
+    this.activeTouchOwner = ctrl.id;
+
+    const nextTask = state.queue.then(async () => {
+      if (!wasDown) {
+        await this.api.keymapTouchDown(serial, center.x, center.y, legacy, 10, center.width, center.height);
+      }
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps;
+        const ix = Math.round(fromX + (target.x - fromX) * t);
+        const iy = Math.round(fromY + (target.y - fromY) * t);
+        await this.api.keymapTouchMove(serial, ix, iy, legacy, 10, center.width, center.height);
+      }
+    });
+    state.queue = nextTask.catch(() => {});
+    this._send(() => nextTask);
     this._notifyActive();
   }
 
@@ -811,10 +1030,22 @@ export class KeymapRuntime {
           this._send(() => this.api.keymapTouchUp(serial, state.currentX, state.currentY, legacy, 1, size?.width, size?.height));
         }
       }
+      for (const state of this.dpadStates.values()) {
+        if (state.fingerDown) {
+          state.queue = state.queue.then(() => this.api.keymapTouchUp(serial, state.currentX, state.currentY, legacy, 10, size?.width, size?.height));
+          this._send(() => state.queue);
+        }
+      }
+      for (const st of this.skillStates.values()) {
+        this._send(() => this.api.keymapTouchUp(serial, st.originX, st.originY, legacy, st.pointerId, st.width, st.height));
+      }
     }
 
     this.tapHeldCoords.clear();
     this.joystickStates.clear();
+    this.dpadStates.clear();
+    this.skillStates.clear();
+    this.lastCursorPos = null;
     this.heldKeys.clear();
     if (this.freeLookState) {
       this._stopFreeLook();

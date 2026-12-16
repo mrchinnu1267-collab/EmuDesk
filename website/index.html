@@ -72,25 +72,37 @@
     </header>
     <main>
       <section class="hero">
-        <div class="version">EmuDesk Â· Windows 10 / 11 (x64) Â· v0.2.24</div>
+        <div class="version">EmuDesk &middot; Windows 10 / 11 (x64) &middot; v0.2.24 &middot; Built-in Offline SDK</div>
         <h1>Your Android screen, on your PC.</h1>
-        <p class="lead">Connect your Android device, mirror its screen at 60â€“164 Hz, forward mobile audio with Sound Booster, and configure keyboard and mouse controls for supported games.</p>
+        <p class="lead">Zero-setup Android debugging and screen mirroring with built-in ADB 37.0.3, Fastboot, and scrcpy 3.1. Mirror at 60&ndash;164 Hz, forward mobile audio, and play with keyboard &amp; mouse controls &mdash; completely offline.</p>
         <div class="actions">
-          <a class="btn btn-primary" href="./app.html">Launch Web App (No Download)</a>
-          <a id="download-btn" class="btn btn-ghost" href="https://github.com/mrchinnu1267-collab/EmuDesk/releases/download/v0.2.24/EmuDesk.Setup.0.2.24.exe" download>Installer (.exe)</a>
-          <a id="download-appx-btn" class="btn btn-ghost" href="https://github.com/mrchinnu1267-collab/EmuDesk/releases/download/v0.2.24/EmuDesk.0.2.24.appx" download>Package (.appx)</a>
+          <a id="download-btn" class="btn btn-primary" href="https://github.com/mrchinnu1267-collab/EmuDesk/releases/download/v0.2.24/EmuDesk.Setup.0.2.24.exe" download>Download Installer (.exe)</a>
+          <a id="download-zip-btn" class="btn btn-ghost" href="https://github.com/mrchinnu1267-collab/EmuDesk/releases/download/v0.2.24/EmuDesk-0.2.24-win.zip" download>Portable ZIP (.zip)</a>
+          <a class="btn btn-ghost" href="https://github.com/mrchinnu1267-collab/EmuDesk/releases/download/v0.2.24/SHA256SUMS.txt" target="_blank" rel="noopener">SHA256SUMS.txt</a>
+          <a class="btn btn-ghost" href="./app.html">Launch Web App</a>
         </div>
         <div class="stats-row">
-          <span>Downloads: <strong id="download-count">â€”</strong></span>
-          <span>Rating: <span class="star-inline">â˜…</span> <strong id="avg-rating">â€”</strong> (<span id="review-count">0</span> reviews)</span>
+          <span>Downloads: <strong id="download-count">&mdash;</strong></span>
+          <span>Rating: <span class="star-inline">&#9733;</span> <strong id="avg-rating">&mdash;</strong> (<span id="review-count">0</span> reviews)</span>
         </div>
-        <p class="meta">Windows 10 / 11 (x64) Â· Choose <strong>.exe</strong> for standard installation or <strong>.appx</strong> for MSIX/Store packaging. Automatically checks for updates inside EmuDesk.</p>
+        <p class="meta">Windows 10 / 11 (x64) &middot; No Android Studio, separate ADB, or manual PATH setup required. Authoritative release hosted on GitHub Releases.</p>
       </section>
 
       <section class="grid">
-        <div class="item"><h2>Android workspace</h2><p>Discover ADB devices, work with Android Virtual Devices, and manage supported device tasks.</p></div>
-        <div class="item"><h2>Screen mirroring</h2><p>View a connected Android screen at up to 164 Hz with Large Screen and Fullscreen modes.</p></div>
-        <div class="item"><h2>Game controls</h2><p>Configure keyboard and mouse mappings, HUD controls, Sound Booster, and profiles.</p></div>
+        <div class="item"><h2>Zero-setup offline SDK</h2><p>Includes checksum-verified Android Platform-Tools 37.0.3 (ADB &amp; Fastboot), scrcpy 3.1, and runtime DLLs out of the box.</p></div>
+        <div class="item"><h2>Screen mirroring</h2><p>View and control a connected Android phone at up to 164 Hz with H.264 decoding, Sound Booster audio, Large Screen, and Fullscreen modes.</p></div>
+        <div class="item"><h2>Game controls &amp; SDK Center</h2><p>Configure keyboard/mouse HUD mappings, verify or repair SDK binaries offline, and inspect device/hardware compatibility.</p></div>
+      </section>
+
+      <section class="note" style="margin-bottom:28px;">
+        <strong>Release v0.2.24 &mdash; Installation, System Requirements &amp; Checksums:</strong>
+        <ul style="margin:10px 0 0 18px; display:grid; gap:6px;">
+          <li><strong>Quick install:</strong> Download <code>EmuDesk Setup 0.2.24.exe</code>, run the installer, connect your Android phone via USB with <em>USB Debugging</em> enabled, and click <strong>Start mirroring</strong>.</li>
+          <li><strong>System requirements:</strong> Windows 10 or Windows 11 (x64), 4 GB RAM minimum (8 GB+ recommended for optional virtual devices), 350 MB free disk space, USB 2.0/3.0 port.</li>
+          <li><strong>Release notes (v0.2.24):</strong> Self-contained built-in Android SDK (`BuiltInSdkService`), atomic offline bundle repair, SHA-256 integrity checks, standalone scrcpy bitrate/audio/fullscreen controls, host virtualization diagnostics, and redesigned Android SDK Center.</li>
+          <li><strong>SHA-256 (<code>EmuDesk Setup 0.2.24.exe</code>):</strong> <code>de64e24fe9366c335ea43e2cac76183c642a3479d9507fb104363dc7d32b5b0d</code></li>
+          <li><strong>SHA-256 (<code>EmuDesk-0.2.24-win.zip</code>):</strong> <code>69b98ce4572f5a5196c78a0ee368ffaefdb8143e3ec5e27699a4f1dc50c4d7c2</code></li>
+        </ul>
       </section>
 
       <section id="reviews" class="reviews-section">
@@ -125,7 +137,7 @@
           <li><strong>Unsigned release notice:</strong> Current GitHub release binaries are unsigned while Microsoft Store certification is in progress. Always verify the file's SHA-256 hash against <a href="https://github.com/mrchinnu1267-collab/EmuDesk/releases/tag/v0.2.24" target="_blank" rel="noopener" style="text-decoration:underline; color:var(--text);">SHA256SUMS.txt</a> before running.</li>
           <li><strong>Windows Defender SmartScreen:</strong> If SmartScreen shows <em>"Windows protected your PC"</em> on the <code>.exe</code> installer after you verify the checksum, click <strong>More info</strong> â†’ <strong>Run anyway</strong>.</li>
           <li><strong>Windows 11 Smart App Control:</strong> When Smart App Control is active, Windows blocks unsigned <code>.exe</code> installers and unsigned <code>.appx</code> packages. EmuDesk runs when Smart App Control is off (or once installed from the Microsoft Store after certification completes).</li>
-          <li><strong>Prerequisites:</strong> Requires Android SDK / ADB (and scrcpy components for mirroring).</li>
+          <li><strong>Prerequisites:</strong> Zero external prerequisites &mdash; Android Platform-Tools (ADB/Fastboot) and scrcpy are bundled inside the installer.</li>
         </ul>
       </section>
     </main>

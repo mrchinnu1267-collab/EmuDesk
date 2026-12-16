@@ -1,0 +1,217 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-16T08:42:46.607Z",
+  "platform": "win32-x64",
+  "sdkVersion": "37.0.3",
+  "components": {
+    "platform-tools": {
+      "id": "platform-tools",
+      "name": "Android SDK Platform-Tools (ADB & Fastboot)",
+      "version": "37.0.3",
+      "mandatory": true,
+      "bundled": true,
+      "license": "Apache-2.0 / Android SDK Platform-Tools NOTICE.txt",
+      "relativeRoot": "android-sdk/platform-tools",
+      "totalBytes": 17857924,
+      "files": [
+        {
+          "path": "adb.exe",
+          "size": 8659608,
+          "sha256": "bae5ce98846b19caa74a34900850caa8b21d01976932b2ad83baeb5de5651aee"
+        },
+        {
+          "path": "AdbWinApi.dll",
+          "size": 108184,
+          "sha256": "ed20abfb8b423029a2278d3947c1a1235774afd1b0e0e08405591e6f1d237a49"
+        },
+        {
+          "path": "AdbWinUsbApi.dll",
+          "size": 73368,
+          "sha256": "ac658211ac7991ce581f4f2efff86358abdca8eb1bc0f38d7686cbf4215f7c1f"
+        },
+        {
+          "path": "etc1tool.exe",
+          "size": 457368,
+          "sha256": "32cea567ca398471bdef6996808b5bd1d6485f22cf9d00b5196400428a1244e6"
+        },
+        {
+          "path": "fastboot.exe",
+          "size": 2519704,
+          "sha256": "f8335c9f07a945aa5226418906f0be42c6349def16643343549174e55ac7c789"
+        },
+        {
+          "path": "hprof-conv.exe",
+          "size": 53400,
+          "sha256": "87416afa4fc929718018e620529e09f23a0c0317213a2011134c4eef435a3bf5"
+        },
+        {
+          "path": "make_f2fs_casefold.exe",
+          "size": 479384,
+          "sha256": "87e64412a6baa06b86137307b9e860d2550ae617f7f0503e86854242456fea7a"
+        },
+        {
+          "path": "make_f2fs.exe",
+          "size": 479384,
+          "sha256": "01a711f897a2bba5098e166eda714d6beb162902e34f9743796f31f1c7168b9b"
+        },
+        {
+          "path": "mke2fs.conf",
+          "size": 1157,
+          "sha256": "ad58a58dcdd24d85055814ca9cac67db89d4e67c434e96774bdce0d0a007d067"
+        },
+        {
+          "path": "mke2fs.exe",
+          "size": 768152,
+          "sha256": "555e63c35a7b4df426aebb69a09d9c30648379bd800f94d4009ccc1f0429f10b"
+        },
+        {
+          "path": "NOTICE.txt",
+          "size": 1155305,
+          "sha256": "50ba5419a9e1f9e1236dec2aabb18c0a179d225e29155567c9b0baf2fc94a302"
+        },
+        {
+          "path": "source.properties",
+          "size": 38,
+          "sha256": "360a713f5700c3a1b2d5bbb8ed01c6d1ade768c3f7971df668b7234c057561a9"
+        },
+        {
+          "path": "sqlite3.exe",
+          "size": 3102872,
+          "sha256": "e62172b0b2a97e408381a9fc38d3c4650bf9489966dd7d4b750a77f043aec515"
+        }
+      ]
+    },
+    "scrcpy": {
+      "id": "scrcpy",
+      "name": "scrcpy Video & Control Runtime",
+      "version": "3.1",
+      "mandatory": true,
+      "bundled": true,
+      "license": "Apache-2.0 (Genymobile scrcpy + FFmpeg/SDL2/libusb)",
+      "relativeRoot": "scrcpy",
+      "totalBytes": 16245902,
+      "files": [
+        {
+          "path": "adb.exe",
+          "size": 5969000,
+          "sha256": "0e606318957baac81b997ccd8ee4bcdff79964a9921da07c716aea3e8d856af7"
+        },
+        {
+          "path": "AdbWinApi.dll",
+          "size": 108136,
+          "sha256": "db92f418f6c384faeebccadbc592fb339af3d51ecfec3ec04bd3572080247bae"
+        },
+        {
+          "path": "AdbWinUsbApi.dll",
+          "size": 73320,
+          "sha256": "3ba13420d47c60d958e0d5b333440f9895704879bb7c983b55f195717f621a3e"
+        },
+        {
+          "path": "avcodec-61.dll",
+          "size": 5522432,
+          "sha256": "0625683c79407f14c29a94236cef304896272042e802796ce0d57d2a2626b486"
+        },
+        {
+          "path": "avformat-61.dll",
+          "size": 628736,
+          "sha256": "fd0fe520480170a4a94519d34fba8dda1d1478160b736761f4b63fd3ffd042ea"
+        },
+        {
+          "path": "avutil-59.dll",
+          "size": 1031168,
+          "sha256": "577214b1cf9d62c3c62e47d041694036ecb607436631c9c2dbfbb29e1c3a4ca6"
+        },
+        {
+          "path": "icon.png",
+          "size": 6530,
+          "sha256": "8e8ca237898faa16014cdd118396af53405b423f3db0508c50cc3edce08eb313"
+        },
+        {
+          "path": "libusb-1.0.dll",
+          "size": 214746,
+          "sha256": "9dfa61009a49fcf12d2da95ba5a76a27cee87e6555133e5d9b80288b96395848"
+        },
+        {
+          "path": "open_a_terminal_here.bat",
+          "size": 5,
+          "sha256": "843758795a84d0d035a7d277ad29cc1ff1702048b4b61ae74b9e3439ae683423"
+        },
+        {
+          "path": "scrcpy-console.bat",
+          "size": 51,
+          "sha256": "b49a3eb642898269e7e690e80f3de17898f966f69e75f11abeb31eb7023b0ee5"
+        },
+        {
+          "path": "scrcpy-noconsole.vbs",
+          "size": 212,
+          "sha256": "3ccda94c161f18cef07c50d4d3c4913eb883d4b0fe3b939c35fae52784fb1d2b"
+        },
+        {
+          "path": "scrcpy-server",
+          "size": 90640,
+          "sha256": "958f0944a62f23b1f33a16e9eb14844c1a04b882ca175a738c16d23cb22b86c0"
+        },
+        {
+          "path": "scrcpy.exe",
+          "size": 712670,
+          "sha256": "831cb2317e7040c7a2693c5f495b963883b9cdc8a9c40c5719cacbcc5de40ac3"
+        },
+        {
+          "path": "SDL2.dll",
+          "size": 1764864,
+          "sha256": "03f7a29385b62d347f99bb0dc478ec363b42dd2c3fd2a7c372344bb953c280b7"
+        },
+        {
+          "path": "swresample-5.dll",
+          "size": 123392,
+          "sha256": "33278f72119ff5bb51b053838b6e14f18d6349d4bf91fe74167919ff8e82dd90"
+        }
+      ]
+    },
+    "emulator": {
+      "id": "emulator",
+      "name": "Android Emulator Runtime",
+      "version": "optional",
+      "mandatory": false,
+      "bundled": false,
+      "license": "Android SDK Software License (Official Google Repository)",
+      "relativeRoot": "android-sdk/emulator"
+    },
+    "cmdline-tools": {
+      "id": "cmdline-tools",
+      "name": "Android SDK Command-Line Tools",
+      "version": "optional",
+      "mandatory": false,
+      "bundled": false,
+      "license": "Android SDK Software License (Official Google Repository)",
+      "relativeRoot": "android-sdk/cmdline-tools"
+    },
+    "platforms": {
+      "id": "platforms",
+      "name": "Android SDK Platforms",
+      "version": "optional",
+      "mandatory": false,
+      "bundled": false,
+      "license": "Android SDK Software License (Official Google Repository)",
+      "relativeRoot": "android-sdk/platforms"
+    },
+    "build-tools": {
+      "id": "build-tools",
+      "name": "Android SDK Build-Tools (aapt)",
+      "version": "optional",
+      "mandatory": false,
+      "bundled": false,
+      "license": "Android SDK Software License (Official Google Repository)",
+      "relativeRoot": "android-sdk/build-tools"
+    },
+    "system-images": {
+      "id": "system-images",
+      "name": "Android Virtual Device System Images",
+      "version": "optional",
+      "mandatory": false,
+      "bundled": false,
+      "license": "User-managed via official Android SDK / AOSP (Google Play images excluded from redistribution)",
+      "relativeRoot": "android-sdk/system-images"
+    }
+  }
+}

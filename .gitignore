@@ -1,7 +1,10 @@
 node_modules/
 dist/
 release/
-resources/
+resources/android-sdk/platform-tools/
+resources/scrcpy/
+.backups/
+*.bak
 *.log
 .env*
 .DS_Store

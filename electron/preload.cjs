@@ -102,9 +102,31 @@ contextBridge.exposeInMainWorld('androidDesk', {
   stopScrcpy: serial =>
     ipcRenderer.invoke('desk:stop-scrcpy', serial),
 
-  // SDK MANAGER
+  // SDK MANAGER & BUILT-IN SDK CENTER
   openSdkManager: () =>
     ipcRenderer.invoke('desk:open-sdk-manager'),
+  getSdkStatus: (verifyChecksums = false) =>
+    ipcRenderer.invoke('desk:sdk-status', Boolean(verifyChecksums)),
+  getSdkHealth: () =>
+    ipcRenderer.invoke('desk:sdk-health'),
+  getEmulatorCompatibility: () =>
+    ipcRenderer.invoke('desk:emulator-compatibility'),
+  restartAdb: () =>
+    ipcRenderer.invoke('desk:adb-restart'),
+  verifySdkIntegrity: () =>
+    ipcRenderer.invoke('desk:sdk-verify'),
+  repairSdk: () =>
+    ipcRenderer.invoke('desk:sdk-repair'),
+  installOptionalSdk: (options = {}) =>
+    ipcRenderer.invoke('desk:sdk-install-optional', options),
+  onSdkProgress: callback => {
+    if (typeof callback !== 'function') {
+      throw new TypeError('onSdkProgress requires a callback function.');
+    }
+    const listener = (_event, entry) => callback(entry);
+    ipcRenderer.on('desk:sdk-progress', listener);
+    return () => ipcRenderer.removeListener('desk:sdk-progress', listener);
+  },
 
   // AUTO-UPDATE
   checkUpdate: () =>
@@ -155,6 +177,91 @@ contextBridge.exposeInMainWorld('androidDesk', {
     ipcRenderer.invoke('desk:keymap-swipe', serial, x1, y1, x2, y2, duration, w, h),
   keymapStopSession: serial =>
     ipcRenderer.invoke('desk:keymap-session-stop', serial),
+
+  // ISOLATED VIRTUAL ANDROID ENGINE
+  virtual: {
+    getDisplayInfo: () => ipcRenderer.invoke('desk:virtual-display-info'),
+    list: () => ipcRenderer.invoke('desk:virtual-list'),
+    create: config => ipcRenderer.invoke('desk:virtual-create', config),
+    update: (instanceId, patch) => ipcRenderer.invoke('desk:virtual-update', instanceId, patch),
+    clone: (instanceId, options) => ipcRenderer.invoke('desk:virtual-clone', instanceId, options),
+    delete: (instanceId, options) => ipcRenderer.invoke('desk:virtual-delete', instanceId, options),
+    start: (instanceId, options) => ipcRenderer.invoke('desk:virtual-start', instanceId, options),
+    stop: (instanceId, options) => ipcRenderer.invoke('desk:virtual-stop', instanceId, options),
+    status: instanceId => ipcRenderer.invoke('desk:virtual-status', instanceId),
+    install: (instanceId, apkPath) => ipcRenderer.invoke('desk:virtual-install', instanceId, apkPath),
+    frameStart: (instanceId, formatOptions) => ipcRenderer.invoke('desk:virtual-frame-start', instanceId, formatOptions),
+    frameStop: instanceId => ipcRenderer.invoke('desk:virtual-frame-stop', instanceId),
+    h264Start: (instanceId, options) => ipcRenderer.invoke('desk:virtual-h264-start', instanceId, options),
+    h264Stop: instanceId => ipcRenderer.invoke('desk:virtual-h264-stop', instanceId),
+    onH264Packet: callback => {
+      if (typeof callback !== 'function') {
+        throw new TypeError('onH264Packet requires a callback function.');
+      }
+      const listener = (_event, packet) => callback(packet);
+      ipcRenderer.on('desk:virtual-h264-packet', listener);
+      return () => ipcRenderer.removeListener('desk:virtual-h264-packet', listener);
+    },
+    onH264Status: callback => {
+      if (typeof callback !== 'function') {
+        throw new TypeError('onH264Status requires a callback function.');
+      }
+      const listener = (_event, status) => callback(status);
+      ipcRenderer.on('desk:virtual-h264-status', listener);
+      return () => ipcRenderer.removeListener('desk:virtual-h264-status', listener);
+    },
+    audioStart: (instanceId, options) => ipcRenderer.invoke('desk:virtual-audio-start', instanceId, options),
+    audioStop: instanceId => ipcRenderer.invoke('desk:virtual-audio-stop', instanceId),
+    onAudioPacket: callback => {
+      if (typeof callback !== 'function') {
+        throw new TypeError('onAudioPacket requires a callback function.');
+      }
+      const listener = (_event, packet) => callback(packet);
+      ipcRenderer.on('desk:virtual-audio-packet', listener);
+      return () => ipcRenderer.removeListener('desk:virtual-audio-packet', listener);
+    },
+    onAudioStatus: callback => {
+      if (typeof callback !== 'function') {
+        throw new TypeError('onAudioStatus requires a callback function.');
+      }
+      const listener = (_event, status) => callback(status);
+      ipcRenderer.on('desk:virtual-audio-status', listener);
+      return () => ipcRenderer.removeListener('desk:virtual-audio-status', listener);
+    },
+    getLatestFrame: instanceId => ipcRenderer.invoke('desk:virtual-frame', instanceId),
+    onFramePacket: callback => {
+      if (typeof callback !== 'function') {
+        throw new TypeError('onFramePacket requires a callback function.');
+      }
+      const listener = (_event, packet) => callback(packet);
+      ipcRenderer.on('desk:virtual-frame-packet', listener);
+      return () => ipcRenderer.removeListener('desk:virtual-frame-packet', listener);
+    },
+    touchDown: (instanceId, pointerId, x, y) =>
+      ipcRenderer.invoke('desk:virtual-touch-down', instanceId, pointerId, x, y),
+    touchMove: (instanceId, pointerId, x, y) =>
+      ipcRenderer.invoke('desk:virtual-touch-move', instanceId, pointerId, x, y),
+    touchUp: (instanceId, pointerId, x, y) =>
+      ipcRenderer.invoke('desk:virtual-touch-up', instanceId, pointerId, x, y),
+    touchTap: (instanceId, pointerId, x, y) =>
+      ipcRenderer.invoke('desk:virtual-touch-tap', instanceId, pointerId, x, y),
+    touchSwipe: (instanceId, x1, y1, x2, y2, durationMs) =>
+      ipcRenderer.invoke('desk:virtual-touch-swipe', instanceId, x1, y1, x2, y2, durationMs),
+    touchReleaseAll: instanceId =>
+      ipcRenderer.invoke('desk:virtual-touch-release-all', instanceId),
+    keyEvent: (instanceId, action, keycode, key) =>
+      ipcRenderer.invoke('desk:virtual-key-event', instanceId, action, keycode, key),
+    keyText: (instanceId, text) =>
+      ipcRenderer.invoke('desk:virtual-key-text', instanceId, text),
+    bootStatus: instanceId =>
+      ipcRenderer.invoke('desk:virtual-boot-status', instanceId),
+    listApps: (instanceId, options) =>
+      ipcRenderer.invoke('desk:virtual-list-apps', instanceId, options),
+    launchApp: (instanceId, packageName) =>
+      ipcRenderer.invoke('desk:virtual-launch-app', instanceId, packageName),
+    openPlayStore: instanceId =>
+      ipcRenderer.invoke('desk:virtual-open-playstore', instanceId)
+  },
 
   // ACTIVITY LOG
   onLog: callback => {

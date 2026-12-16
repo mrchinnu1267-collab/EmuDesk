@@ -1,11 +1,13 @@
 /**
- * Converts little-endian signed 16-bit interleaved stereo PCM bytes into
- * separate Float32 left/right channel arrays for Web Audio AudioBuffer.
+ * Converts little-endian signed 16-bit PCM bytes (mono or interleaved stereo) into
+ * Float32 channel arrays for Web Audio AudioBuffer.
  */
-export function convertInt16PcmToFloat32Stereo(bytes) {
+export function convertInt16PcmToFloat32Stereo(bytes, channels = 2) {
+  const chCount = channels === 1 ? 1 : 2;
+  const bytesPerSampleFrame = chCount * 2;
   const byteLen = bytes?.byteLength || 0;
-  const usableBytes = byteLen - (byteLen % 4);
-  const frames = usableBytes / 4;
+  const usableBytes = byteLen - (byteLen % bytesPerSampleFrame);
+  const frames = usableBytes / bytesPerSampleFrame;
   const left = new Float32Array(frames);
   const right = new Float32Array(frames);
   if (frames === 0) return { left, right, frames };
@@ -13,9 +15,10 @@ export function convertInt16PcmToFloat32Stereo(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, usableBytes);
   const scale = 1 / 32768;
   for (let i = 0; i < frames; i++) {
-    const offset = i * 4;
-    left[i] = view.getInt16(offset, true) * scale;
-    right[i] = view.getInt16(offset + 2, true) * scale;
+    const offset = i * bytesPerSampleFrame;
+    const sampleL = view.getInt16(offset, true) * scale;
+    left[i] = sampleL;
+    right[i] = chCount === 1 ? sampleL : view.getInt16(offset + 2, true) * scale;
   }
   return { left, right, frames };
 }
@@ -83,18 +86,19 @@ export class StreamAudioEngine {
     }
   }
 
-  pushPcm(rawData) {
+  pushPcm(rawData, { sampleRate = 48000, channels = 2 } = {}) {
     const bytes = rawData instanceof Uint8Array ? rawData : new Uint8Array(rawData);
-    const { left, right, frames } = convertInt16PcmToFloat32Stereo(bytes);
+    const { left, right, frames } = convertInt16PcmToFloat32Stereo(bytes, channels);
     if (frames === 0) return;
 
+    const rate = Math.max(8000, Math.min(48000, Number(sampleRate) || 48000));
     const ctx = this._ensureContext();
     if (!ctx) return;
     if (ctx.state === 'suspended') {
       ctx.resume().catch(() => {});
     }
 
-    const buffer = ctx.createBuffer(2, frames, 48000);
+    const buffer = ctx.createBuffer(2, frames, rate);
     buffer.copyToChannel(left, 0);
     buffer.copyToChannel(right, 1);
 
@@ -109,6 +113,13 @@ export class StreamAudioEngine {
     src.connect(this.gainNode);
     src.start(this.nextPlayTime);
     this.nextPlayTime += buffer.duration;
+  }
+
+  getLatencyMs() {
+    if (!this.ctx) return 0;
+    const queued = Math.max(0, this.nextPlayTime - this.ctx.currentTime);
+    const hw = (this.ctx.baseLatency || 0) + (this.ctx.outputLatency || 0);
+    return Math.round((queued + hw) * 1000);
   }
 
   dispose() {

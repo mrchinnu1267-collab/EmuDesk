@@ -52,6 +52,11 @@ function findScrcpyServer(findScrcpyExe) {
     /* ignore if scrcpy.exe not on PATH */
   }
 
+  if (process.resourcesPath) {
+    candidates.push(path.join(process.resourcesPath, 'tools', 'scrcpy', 'scrcpy-server'));
+  }
+  candidates.push(path.join(__dirname, '..', 'resources', 'scrcpy', 'scrcpy-server'));
+
   if (process.env.LOCALAPPDATA) {
     const wingetPkgDir = path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WinGet', 'Packages');
     if (fs.existsSync(wingetPkgDir)) {
@@ -85,7 +90,7 @@ function findScrcpyServer(findScrcpyExe) {
   });
 
   if (!found) {
-    throw new Error('scrcpy-server binary was not found. Install scrcpy (`winget install --exact Genymobile.scrcpy`).');
+    throw new Error('Built-in scrcpy-server binary was not found. Use Android SDK Center -> Repair SDK to restore it cleanly.');
   }
 
   return found;
@@ -548,11 +553,35 @@ class ScrcpyStreamManager {
   }
 }
 
+function buildScrcpyLaunchArgs(serial, options = {}) {
+  const maxFps = Math.max(30, Math.min(240, Number(options?.maxFps) || 144));
+  const rawBitrate = typeof options?.videoBitRate === 'string' ? options.videoBitRate.trim() : '';
+  const videoBitRate = /^\d{1,3}[MK]$/i.test(rawBitrate) ? rawBitrate.toUpperCase() : '16M';
+  const maxSize = Number(options?.maxSize) || 0;
+  const args = [
+    '-s', serial,
+    '--max-fps', String(maxFps),
+    '--video-bit-rate', videoBitRate
+  ];
+  if (maxSize >= 480 && maxSize <= 2560) {
+    args.push('--max-size', String(Math.round(maxSize)));
+  }
+  if (!options?.audio) {
+    args.push('--no-audio');
+  }
+  if (options?.fullscreen) {
+    args.push('--fullscreen');
+  }
+  args.push('--window-title', `EmuDesk - ${serial} (${maxFps} FPS)`);
+  return args;
+}
+
 module.exports = {
   ScrcpyPacketParser,
   ScrcpyAudioParser,
   ScrcpyStreamManager,
   findScrcpyServer,
+  buildScrcpyLaunchArgs,
   buildTouchMessage,
   buildKeycodeMessage,
   buildTextMessage,

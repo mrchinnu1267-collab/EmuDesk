@@ -1,7 +1,8 @@
 
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, screen } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
+const os = require('node:os');
 const { spawn } = require('node:child_process');
 
 const {
@@ -12,16 +13,20 @@ const {
   parseAvdList,
   parseDevices
 } = require('./android-tools.cjs');
+const { BuiltInSdkService } = require('./sdk-service.cjs');
 const {
   KeymapStore,
   AdbTouchSessionManager
 } = require('./keymap-engine.cjs');
-const { ScrcpyStreamManager } = require('./scrcpy-stream.cjs');
+const { ScrcpyStreamManager, buildScrcpyLaunchArgs } = require('./scrcpy-stream.cjs');
 const { LocalUserStore } = require('./userStore.cjs');
+const { VirtualEngineManager } = require('./virtual-engine/manager.cjs');
+const { registerVirtualEngineIpc } = require('./virtual-engine/ipc.cjs');
 const {
   EMULATOR_PROFILES,
   getEmulatorProfileArgs,
   getHostMetrics,
+  getEmulatorCompatibility,
   parseMeminfo,
   parseLoadAvg,
   parseDisplayRefresh,
@@ -34,11 +39,57 @@ let sdkPath;
 let tools;
 let keymapStore;
 let userStore;
+let virtualEngineManager;
+let sdkService;
+let sdkInitPromise = null;
+
+function resolveBundledToolsDir() {
+  if (app.isPackaged && process.resourcesPath) {
+    const packaged = path.join(process.resourcesPath, 'tools');
+    if (fs.existsSync(packaged)) return packaged;
+  }
+  return path.join(__dirname, '..', 'resources');
+}
+
+function getSdkService() {
+  if (!sdkService) {
+    sdkService = new BuiltInSdkService({
+      bundledToolsDir: resolveBundledToolsDir(),
+      managedRootDir: path.join(app.getPath('userData'), 'built-in-sdk'),
+      env: process.env,
+      platform: process.platform,
+      home: os.homedir(),
+      runFn: run,
+      log
+    });
+  }
+  return sdkService;
+}
+
+function runWithSdkEnv(file, args = [], options = {}) {
+  const childEnv = getSdkService().getResolvedPaths().childEnv;
+  return run(file, args, { env: childEnv, ...options });
+}
+
+async function ensureSdkInitialized() {
+  const service = getSdkService();
+  if (!service.initialized) {
+    if (!sdkInitPromise) {
+      sdkInitPromise = service.initialize({ initAdb: true, verifyChecksums: true })
+        .finally(() => { sdkInitPromise = null; });
+    }
+    await sdkInitPromise;
+  }
+  const resolved = service.getResolvedPaths();
+  sdkPath = resolved.sdkPath;
+  tools = resolved.tools;
+  return service;
+}
 
 const emulatorProcesses = new Map();
 const scrcpyProcesses = new Map();
 const touchSessions = new AdbTouchSessionManager(() => requireTool('adb'), log);
-const streamManager = new ScrcpyStreamManager(() => requireTool('adb'), findScrcpy, run, log);
+const streamManager = new ScrcpyStreamManager(() => requireTool('adb'), findScrcpy, runWithSdkEnv, log);
 
 function getKeymapStore() {
   if (!keymapStore) {
@@ -54,7 +105,56 @@ function getUserStore() {
   return userStore;
 }
 
+function getVirtualEngineManager() {
+  if (!virtualEngineManager) {
+    virtualEngineManager = new VirtualEngineManager({
+      rootDir: path.join(app.getPath('userData'), 'virtual-android'),
+      getToolPath: name => {
+        try {
+          return requireTool(name);
+        } catch {
+          return null;
+        }
+      },
+      getChildEnv: () => getSdkService().getResolvedPaths().childEnv,
+      runFn: runWithSdkEnv,
+      emitFramePacket: packet => {
+        if (win && !win.isDestroyed()) {
+          win.webContents.send('desk:virtual-frame-packet', packet);
+        }
+      },
+      emitH264Packet: packet => {
+        if (win && !win.isDestroyed()) {
+          win.webContents.send('desk:virtual-h264-packet', packet);
+        }
+      },
+      emitH264Status: status => {
+        if (win && !win.isDestroyed()) {
+          win.webContents.send('desk:virtual-h264-status', status);
+        }
+      },
+      emitAudioPacket: packet => {
+        if (win && !win.isDestroyed()) {
+          win.webContents.send('desk:virtual-audio-packet', packet);
+        }
+      },
+      emitAudioStatus: status => {
+        if (win && !win.isDestroyed()) {
+          win.webContents.send('desk:virtual-audio-status', status);
+        }
+      },
+      log
+    });
+  }
+  return virtualEngineManager;
+}
+
 function findScrcpy() {
+  const builtInScrcpy = getSdkService().getToolPath('scrcpy');
+  if (builtInScrcpy && fs.existsSync(builtInScrcpy)) {
+    return builtInScrcpy;
+  }
+
   const candidates = [];
   const executable = process.platform === 'win32' ? 'scrcpy.exe' : 'scrcpy';
 
@@ -76,7 +176,7 @@ function findScrcpy() {
   });
 
   if (!found) {
-    throw new Error('scrcpy was not found. Install it with `winget install --exact Genymobile.scrcpy`, then restart EmuDesk.');
+    throw new Error('Built-in scrcpy was not found. Use Android SDK Center -> Repair SDK to restore it cleanly.');
   }
 
   return found;
@@ -134,11 +234,17 @@ function createWindow() {
 }
 
 function requireTool(name) {
+  const resolved = getSdkService().getResolvedPaths();
+  tools = resolved.tools;
+  sdkPath = resolved.sdkPath;
   const value = tools?.[name];
 
   if (!value || !fs.existsSync(value)) {
+    const hint = name === 'emulator' || name === 'avdmanager' || name === 'sdkmanager'
+      ? `Open Android SDK Center -> Install Optional Emulator SDK to enable ${name}.`
+      : 'Open Android SDK Center -> Repair SDK to restore built-in tools.';
     throw new Error(
-      `${name} was not found. Install Android SDK Platform-Tools and Emulator.`
+      `Built-in ${name} was not found. ${hint}`
     );
   }
 
@@ -146,32 +252,40 @@ function requireTool(name) {
 }
 
 async function refresh() {
-  sdkPath = findSdk();
-  tools = toolPaths(sdkPath);
+  const service = await ensureSdkInitialized();
+  const sdkStatus = await service.getStatus({ verifyChecksums: false });
+  const resolved = service.getResolvedPaths();
+  sdkPath = resolved.sdkPath;
+  tools = resolved.tools;
 
-  if (!sdkPath) {
+  const adbAvailable = Boolean(tools?.adb && fs.existsSync(tools.adb));
+  if (!sdkPath || !adbAvailable) {
     return {
       ready: false,
-      sdkPath: null,
+      sdkPath: sdkPath || null,
       avds: [],
       devices: [],
-      message: 'Android SDK not detected.'
+      sdkStatus,
+      message: sdkStatus.recoveryHint || 'Built-in Android SDK requires repair.'
     };
   }
 
   let avds = [];
   let devices = [];
 
-  try {
-    const result = await run(requireTool('emulator'), ['-list-avds']);
-    avds = parseAvdList(result.stdout);
-  } catch (error) {
-    log(error.message, 'warning');
+  if (tools?.emulator && fs.existsSync(tools.emulator)) {
+    try {
+      const result = await runWithSdkEnv(tools.emulator, ['-list-avds']);
+      avds = parseAvdList(result.stdout);
+    } catch (error) {
+      log(error.message, 'warning');
+    }
   }
 
   try {
-    const result = await run(requireTool('adb'), ['devices', '-l']);
-    devices = parseDevices(result.stdout);
+    const result = await runWithSdkEnv(requireTool('adb'), ['devices', '-l']);
+    const virt = getVirtualEngineManager();
+    devices = parseDevices(result.stdout).filter(d => !virt.isVirtualSerial(d.serial));
   } catch (error) {
     log(error.message, 'warning');
   }
@@ -181,7 +295,8 @@ async function refresh() {
     sdkPath,
     avds,
     devices,
-    message: 'Android SDK detected.'
+    sdkStatus,
+    message: sdkStatus.statusLabel || 'Built-in Android SDK — Ready'
   };
 }
 
@@ -376,19 +491,8 @@ function validPackageName(value) {
 }
 
 function findAapt() {
-  const buildToolsDir = path.join(sdkPath || '', 'build-tools');
-  if (!fs.existsSync(buildToolsDir)) return null;
-
-  const versions = fs.readdirSync(buildToolsDir, { withFileTypes: true })
-    .filter(entry => entry.isDirectory())
-    .map(entry => entry.name)
-    .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
-
-  for (const version of versions) {
-    const candidate = path.join(buildToolsDir, version,
-      process.platform === 'win32' ? 'aapt.exe' : 'aapt');
-    if (fs.existsSync(candidate)) return candidate;
-  }
+  const resolved = getSdkService().getToolPath('aapt');
+  if (resolved && fs.existsSync(resolved)) return resolved;
   return null;
 }
 
@@ -567,7 +671,8 @@ ipcMain.handle('desk:start-emulator', async (_event, rawName, profileId = 'balan
   const child = spawn(file, ['-avd', name, ...extraArgs], {
     windowsHide: true,
     detached: false,
-    stdio: 'ignore'
+    stdio: 'ignore',
+    env: getSdkService().getResolvedPaths().childEnv
   });
 
   emulatorProcesses.set(name, child);
@@ -584,8 +689,9 @@ ipcMain.handle('desk:start-emulator', async (_event, rawName, profileId = 'balan
 });
 
 ipcMain.handle('desk:list-system-images', async () => {
-  const sdk = sdkPath || findSdk();
-  return { images: listInstalledSystemImages(sdk) };
+  const service = await ensureSdkInitialized();
+  const status = await service.getStatus({ verifyChecksums: false });
+  return { images: status.systemImages || [] };
 });
 
 ipcMain.handle('desk:create-avd', async (_event, rawName, rawSystemImage, rawDevice = 'pixel_7') => {
@@ -595,6 +701,7 @@ ipcMain.handle('desk:create-avd', async (_event, rawName, rawSystemImage, rawDev
   }
   const device = typeof rawDevice === 'string' && /^[\w.-]{1,40}$/.test(rawDevice) ? rawDevice : 'pixel_7';
   const avdmanager = requireTool('avdmanager');
+  const childEnv = getSdkService().getResolvedPaths().childEnv;
 
   await new Promise((resolve, reject) => {
     const useCmd = process.platform === 'win32' && /\.(bat|cmd)$/i.test(avdmanager);
@@ -602,7 +709,7 @@ ipcMain.handle('desk:create-avd', async (_event, rawName, rawSystemImage, rawDev
     const args = useCmd
       ? ['/d', '/s', '/c', avdmanager, 'create', 'avd', '--force', '-n', name, '-k', rawSystemImage, '-d', device]
       : ['create', 'avd', '--force', '-n', name, '-k', rawSystemImage, '-d', device];
-    const child = spawn(cmd, args, { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(cmd, args, { windowsHide: true, env: childEnv, stdio: ['pipe', 'pipe', 'pipe'] });
     let stderr = '';
     child.stderr.on('data', d => { stderr += d.toString(); });
     child.on('error', reject);
@@ -623,9 +730,9 @@ ipcMain.handle('desk:delete-avd', async (_event, rawName) => {
   const avdmanager = requireTool('avdmanager');
   const useCmd = process.platform === 'win32' && /\.(bat|cmd)$/i.test(avdmanager);
   if (useCmd) {
-    await run('cmd.exe', ['/d', '/s', '/c', avdmanager, 'delete', 'avd', '-n', name]);
+    await runWithSdkEnv('cmd.exe', ['/d', '/s', '/c', avdmanager, 'delete', 'avd', '-n', name]);
   } else {
-    await run(avdmanager, ['delete', 'avd', '-n', name]);
+    await runWithSdkEnv(avdmanager, ['delete', 'avd', '-n', name]);
   }
   log(`Deleted virtual device: ${name}`);
   return { deleted: true, name };
@@ -715,15 +822,14 @@ ipcMain.handle('desk:start-scrcpy', async (_event, rawSerial, rawOptions = {}) =
     throw new Error(`Device ${serial} is not ready. Check its ADB connection.`);
   }
 
-  const maxFps = Math.max(30, Math.min(240, Number(rawOptions?.maxFps) || 144));
+  const scrcpyArgs = buildScrcpyLaunchArgs(serial, rawOptions);
   const executable = findScrcpy();
-  const child = spawn(executable, [
-    '-s', serial,
-    '--max-fps', String(maxFps),
-    '--video-bit-rate', '16M',
-    '--no-audio',
-    '--window-title', `EmuDesk - ${serial} (${maxFps} FPS)`
-  ], { windowsHide: false, detached: false, stdio: 'ignore' });
+  const child = spawn(executable, scrcpyArgs, {
+    windowsHide: false,
+    detached: false,
+    stdio: 'ignore',
+    env: getSdkService().getResolvedPaths().childEnv
+  });
 
   await new Promise((resolve, reject) => {
     const onError = error => {
@@ -1311,15 +1417,88 @@ ipcMain.handle('desk:keymap-session-stop', async (_event, rawSerial) => {
 // ==========================================
 
 ipcMain.handle('desk:open-sdk-manager', async () => {
-  const sdk = sdkPath || findSdk();
+  const service = await ensureSdkInitialized();
+  const target = service.getSdkPath() || service.getResolvedPaths().managedSdkDir;
 
-  if (!sdk) {
-    throw new Error('Android SDK not detected.');
+  if (!target || !fs.existsSync(target)) {
+    throw new Error('Built-in Android SDK directory was not found.');
   }
 
-  await shell.openPath(sdk);
+  await shell.openPath(target);
 
-  return { opened: true };
+  return { opened: true, path: target };
+});
+
+ipcMain.handle('desk:sdk-status', async (_event, verifyChecksums = false) => {
+  const service = await ensureSdkInitialized();
+  return service.getStatus({ verifyChecksums: Boolean(verifyChecksums) });
+});
+
+ipcMain.handle('desk:sdk-health', async () => {
+  const service = await ensureSdkInitialized();
+  return service.getSdkHealth();
+});
+
+ipcMain.handle('desk:emulator-compatibility', async () => {
+  const service = await ensureSdkInitialized();
+  const resolved = service.getResolvedPaths();
+  const emulatorAvailable = Boolean(resolved.tools?.emulator && fs.existsSync(resolved.tools.emulator));
+  return getEmulatorCompatibility({
+    targetPath: resolved.managedSdkDir,
+    emulatorAvailable
+  });
+});
+
+ipcMain.handle('desk:adb-restart', async () => {
+  const service = await ensureSdkInitialized();
+  const adb = requireTool('adb');
+  const childEnv = service.getResolvedPaths().childEnv;
+  log('Restarting built-in ADB server cleanly...');
+  await run(adb, ['kill-server'], { env: childEnv }).catch(() => {});
+  await new Promise(r => setTimeout(r, 250));
+  await run(adb, ['start-server'], { env: childEnv });
+  const refreshed = await refresh();
+  log(`ADB server restarted (${refreshed.devices?.length || 0} device(s) detected).`);
+  return refreshed;
+});
+
+ipcMain.handle('desk:sdk-verify', async () => {
+  const service = await ensureSdkInitialized();
+  const status = await service.getStatus({ verifyChecksums: true });
+  log(`SDK integrity verification: ${status.integrity?.status || 'unknown'} (${status.integrity?.verifiedFiles || 0}/${status.integrity?.checkedFiles || 0} files)`);
+  return status;
+});
+
+ipcMain.handle('desk:sdk-repair', async () => {
+  const service = getSdkService();
+  log('Repairing built-in Android SDK components...');
+  const status = await service.repairSdk({ allowNetworkFallback: true });
+  const resolved = service.getResolvedPaths();
+  sdkPath = resolved.sdkPath;
+  tools = resolved.tools;
+  log(status.ready ? 'Built-in Android SDK repaired cleanly.' : 'Built-in Android SDK repair completed with warnings.', status.ready ? 'info' : 'warning');
+  return status;
+});
+
+ipcMain.handle('desk:sdk-install-optional', async (_event, rawOptions = {}) => {
+  const service = await ensureSdkInitialized();
+  const status = await service.installOptionalSdk({
+    acceptLicense: Boolean(rawOptions?.acceptLicense),
+    packages: Array.isArray(rawOptions?.packages) ? rawOptions.packages : undefined,
+    onProgress: message => {
+      log(message);
+      if (win && !win.isDestroyed()) {
+        win.webContents.send('desk:sdk-progress', {
+          message,
+          time: new Date().toLocaleTimeString()
+        });
+      }
+    }
+  });
+  const resolved = service.getResolvedPaths();
+  sdkPath = resolved.sdkPath;
+  tools = resolved.tools;
+  return status;
 });
 
 // ==========================================
@@ -1471,6 +1650,27 @@ ipcMain.handle('desk:user-remove', async (_event, email) => {
 // ==========================================
 
 app.whenReady().then(() => {
+  ensureSdkInitialized().catch(error => {
+    log(`Built-in SDK initialization error: ${error.message}`, 'warning');
+  });
+  registerVirtualEngineIpc(ipcMain, {
+    manager: getVirtualEngineManager(),
+    dialog,
+    getWindow: () => win,
+    getDisplayInfo: () => {
+      const primary = screen.getPrimaryDisplay();
+      const displays = screen.getAllDisplays().map(d => ({
+        id: d.id,
+        width: d.bounds.width,
+        height: d.bounds.height,
+        refreshHz: d.displayFrequency || 60
+      }));
+      return {
+        primaryHz: primary?.displayFrequency || 60,
+        displays
+      };
+    }
+  });
   createWindow();
 
   app.on('activate', () => {
@@ -1483,6 +1683,7 @@ app.whenReady().then(() => {
 app.on('before-quit', () => {
   streamManager.stopAll().catch(() => {});
   touchSessions.stopAll();
+  getVirtualEngineManager().stopAll().catch(() => {});
   for (const serial of [...scrcpyProcesses.keys()]) stopScrcpyProcess(serial);
 });
 

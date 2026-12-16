@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
 import {
-  Copy, Crosshair, Download, Edit3, Gamepad2, Maximize2, Minimize2, MousePointerClick,
-  Move, Play, Plus, Repeat, RotateCcw, Route, Save, Trash2, Upload, Zap
+  Compass, Copy, Crosshair, Download, Edit3, Gamepad2, Maximize2, Minimize2, MousePointerClick,
+  Move, Play, Plus, RefreshCw, Repeat, RotateCcw, Route, Save, Target, Trash2, Upload, Zap
 } from 'lucide-react';
-import { clamp01, CONTROL_META, formatKeyCode, mouseButtonToCode } from '../keymap/presets.js';
+import {
+  clamp01, CONTROL_META, createDefaultGamepadConfig, formatGamepadButton,
+  formatKeyCode, GAMEPAD_BUTTON_LABELS, mouseButtonToCode
+} from '../keymap/presets.js';
 
 function KeyCaptureButton({ value, onChange, label }) {
   const [capturing, setCapturing] = useState(false);
@@ -54,6 +57,11 @@ const PALETTE_ITEMS = [
   { type: 'macro', label: 'Macro Sequence', icon: Repeat }
 ];
 
+const ADVANCED_PALETTE_ITEMS = [
+  { type: 'dpad', label: 'D-Pad (4/8-Way)', icon: Compass },
+  { type: 'skill', label: 'MOBA Skill Cast', icon: Target }
+];
+
 export default function GameControlsPanel({
   profiles,
   activeProfile,
@@ -86,15 +94,32 @@ export default function GameControlsPanel({
   onJumpToMirror,
   largeMirror = false,
   onToggleLargeMirror,
-  embedded = false
+  embedded = false,
+  enableAdvancedControls = false,
+  gamepadStatus = null,
+  onCalibrateGamepad,
+  onRefreshGamepad,
+  activeGame = null
 }) {
   const selectedControl = (activeProfile?.controls || []).find(c => c.id === selectedControlId) || null;
+  const visiblePaletteItems = enableAdvancedControls
+    ? [...PALETTE_ITEMS, ...ADVANCED_PALETTE_ITEMS]
+    : PALETTE_ITEMS;
+  const gamepadCfg = activeProfile?.gamepad || createDefaultGamepadConfig();
 
   const updateCrosshair = patch => {
     if (!activeProfile) return;
     onUpdateProfile({
       ...activeProfile,
       crosshair: { ...(activeProfile.crosshair || {}), ...patch }
+    });
+  };
+
+  const updateGamepad = patch => {
+    if (!activeProfile) return;
+    onUpdateProfile({
+      ...activeProfile,
+      gamepad: { ...gamepadCfg, ...patch }
     });
   };
 
@@ -203,7 +228,7 @@ export default function GameControlsPanel({
           <div className="km-pane">
             <div className="km-pane-title">Add control (click to drop or click-to-place on mirror)</div>
             <div className="km-palette">
-              {PALETTE_ITEMS.map(item => {
+              {visiblePaletteItems.map(item => {
                 const Icon = item.icon;
                 const placing = placementType === item.type;
                 return (
@@ -245,7 +270,7 @@ export default function GameControlsPanel({
                 activeProfile.controls.map(ctrl => {
                   const meta = CONTROL_META[ctrl.type] || CONTROL_META.tap;
                   const keyBadge =
-                    ctrl.type === 'joystick'
+                    ctrl.type === 'joystick' || ctrl.type === 'dpad'
                       ? `${formatKeyCode(ctrl.upKey)}${formatKeyCode(ctrl.leftKey)}${formatKeyCode(ctrl.downKey)}${formatKeyCode(ctrl.rightKey)}`
                       : ctrl.type === 'aim'
                         ? `${formatKeyCode(ctrl.toggleKey)} / ${formatKeyCode(ctrl.fireKey)}`
@@ -403,6 +428,94 @@ export default function GameControlsPanel({
                           style={{ width: 74 }}
                           value={selectedControl.steps || 4}
                           onChange={event => onUpdateControl(selectedControl.id, { steps: Number(event.target.value) || 4 })}
+                        />
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {selectedControl.type === 'dpad' && (
+                  <>
+                    <div className="km-field-row">
+                      <KeyCaptureButton label="D-Pad Up" value={selectedControl.upKey} onChange={code => onUpdateControl(selectedControl.id, { upKey: code })} />
+                      <KeyCaptureButton label="D-Pad Down" value={selectedControl.downKey} onChange={code => onUpdateControl(selectedControl.id, { downKey: code })} />
+                      <KeyCaptureButton label="D-Pad Left" value={selectedControl.leftKey} onChange={code => onUpdateControl(selectedControl.id, { leftKey: code })} />
+                      <KeyCaptureButton label="D-Pad Right" value={selectedControl.rightKey} onChange={code => onUpdateControl(selectedControl.id, { rightKey: code })} />
+                    </div>
+                    <div className="km-field-row">
+                      <div className="km-field" style={{ flex: 1 }}>
+                        <label>D-Pad size / radius ({Math.round((selectedControl.radius || 0.11) * 100)}%)</label>
+                        <input
+                          type="range"
+                          min="0.04"
+                          max="0.35"
+                          step="0.01"
+                          value={selectedControl.radius || 0.11}
+                          onChange={event => onUpdateControl(selectedControl.id, { radius: Number(event.target.value) })}
+                        />
+                      </div>
+                      <div className="km-field">
+                        <label>Smooth steps</label>
+                        <input
+                          className="km-input"
+                          type="number"
+                          min="1"
+                          max="10"
+                          style={{ width: 74 }}
+                          value={selectedControl.steps || 4}
+                          onChange={event => onUpdateControl(selectedControl.id, { steps: Number(event.target.value) || 4 })}
+                        />
+                      </div>
+                    </div>
+                    <label className="km-check" style={{ marginTop: 6 }}>
+                      <input
+                        type="checkbox"
+                        checked={selectedControl.diagonal !== false}
+                        onChange={event => onUpdateControl(selectedControl.id, { diagonal: event.target.checked })}
+                      />
+                      Allow diagonal movement (8-way when simultaneous directional keys held)
+                    </label>
+                  </>
+                )}
+
+                {selectedControl.type === 'skill' && (
+                  <>
+                    <div className="km-field-row">
+                      <KeyCaptureButton label="Skill key" value={selectedControl.key} onChange={code => onUpdateControl(selectedControl.id, { key: code })} />
+                      <KeyCaptureButton label="Cancel key (optional)" value={selectedControl.cancelKey || ''} onChange={code => onUpdateControl(selectedControl.id, { cancelKey: code })} />
+                      <div className="km-field">
+                        <label>Activation</label>
+                        <select
+                          className="km-select"
+                          value={selectedControl.activationMode || 'hold'}
+                          onChange={event => onUpdateControl(selectedControl.id, { activationMode: event.target.value })}
+                        >
+                          <option value="hold">Hold -&gt; Mouse Aim -&gt; Release</option>
+                          <option value="quick">Quick Cast (Instant Tap)</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div className="km-field-row">
+                      <div className="km-field" style={{ flex: 1 }}>
+                        <label>Cast radius ({Math.round((selectedControl.radius || 0.14) * 100)}%)</label>
+                        <input
+                          type="range"
+                          min="0.04"
+                          max="0.38"
+                          step="0.01"
+                          value={selectedControl.radius || 0.14}
+                          onChange={event => onUpdateControl(selectedControl.id, { radius: Number(event.target.value) })}
+                        />
+                      </div>
+                      <div className="km-field" style={{ flex: 1 }}>
+                        <label>Aim sensitivity ({(selectedControl.sensitivity || 1.2).toFixed(2)}x)</label>
+                        <input
+                          type="range"
+                          min="0.2"
+                          max="5"
+                          step="0.1"
+                          value={selectedControl.sensitivity || 1.2}
+                          onChange={event => onUpdateControl(selectedControl.id, { sensitivity: Number(event.target.value) })}
                         />
                       </div>
                     </div>
@@ -624,6 +737,261 @@ export default function GameControlsPanel({
                 Legacy ADB tap/swipe fallback (Android &lt; 10)
               </label>
             </div>
+
+            {enableAdvancedControls && activeProfile && (
+              <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--border)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <div className="km-pane-title" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <Gamepad2 size={14} />
+                    Gamepad / Controller Settings
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <span className={`pill ${gamepadStatus?.connected ? 'ok' : ''}`} style={{ fontSize: 11 }}>
+                      {gamepadStatus?.connected ? `Connected: ${gamepadStatus.id || 'Controller'}` : 'Disconnected'}
+                    </span>
+                    {onRefreshGamepad && (
+                      <button type="button" className="secondary-btn" onClick={onRefreshGamepad} title="Scan for controllers">
+                        <RefreshCw size={12} /> Scan
+                      </button>
+                    )}
+                    {onCalibrateGamepad && (
+                      <button
+                        type="button"
+                        className="secondary-btn"
+                        disabled={!gamepadStatus?.connected}
+                        onClick={onCalibrateGamepad}
+                        title="Capture resting stick center as zero offset"
+                      >
+                        Calibrate center
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {activeGame?.packageName && activeProfile.packageName !== activeGame.packageName && (
+                  <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontSize: 12 }}>
+                    <span style={{ color: 'var(--muted)' }}>
+                      Running game: <strong style={{ color: 'var(--text)' }}>{activeGame.name}</strong> ({activeGame.packageName})
+                    </span>
+                    <button
+                      type="button"
+                      className="secondary-btn"
+                      onClick={() => onUpdateProfile({ ...activeProfile, packageName: activeGame.packageName })}
+                    >
+                      Bind profile to {activeGame.name}
+                    </button>
+                  </div>
+                )}
+
+                <div className="km-field-row" style={{ marginTop: 10 }}>
+                  <label className="km-check">
+                    <input
+                      type="checkbox"
+                      checked={gamepadCfg.enabled !== false}
+                      onChange={event => updateGamepad({ enabled: event.target.checked })}
+                    />
+                    Enable Gamepad input
+                  </label>
+                  <div className="km-field">
+                    <label>Left stick</label>
+                    <select
+                      className="km-select"
+                      value={gamepadCfg.leftStickMode || 'joystick'}
+                      onChange={event => updateGamepad({ leftStickMode: event.target.value })}
+                    >
+                      <option value="joystick">Analog Joystick</option>
+                      <option value="dpad">4-Way D-Pad</option>
+                      <option value="disabled">Disabled</option>
+                    </select>
+                  </div>
+                  <div className="km-field">
+                    <label>Right stick</label>
+                    <select
+                      className="km-select"
+                      value={gamepadCfg.rightStickMode || 'aim'}
+                      onChange={event => updateGamepad({ rightStickMode: event.target.value })}
+                    >
+                      <option value="aim">Camera Aim</option>
+                      <option value="disabled">Disabled</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="km-field-row" style={{ marginTop: 8 }}>
+                  <div className="km-field" style={{ flex: 1 }}>
+                    <label>Dead-zone ({Math.round((gamepadCfg.deadZone ?? 0.15) * 100)}%)</label>
+                    <input
+                      type="range"
+                      min="0.02"
+                      max="0.5"
+                      step="0.01"
+                      value={gamepadCfg.deadZone ?? 0.15}
+                      onChange={event => updateGamepad({ deadZone: Number(event.target.value) })}
+                    />
+                  </div>
+                  <div className="km-field" style={{ flex: 1 }}>
+                    <label>Stick sensitivity ({(gamepadCfg.sensitivity ?? 1.3).toFixed(2)}x)</label>
+                    <input
+                      type="range"
+                      min="0.2"
+                      max="4"
+                      step="0.1"
+                      value={gamepadCfg.sensitivity ?? 1.3}
+                      onChange={event => updateGamepad({ sensitivity: Number(event.target.value) })}
+                    />
+                  </div>
+                  <div className="km-field" style={{ flex: 1 }}>
+                    <label>Left stick radius ({Math.round((gamepadCfg.stickRadius ?? 0.12) * 100)}%)</label>
+                    <input
+                      type="range"
+                      min="0.04"
+                      max="0.35"
+                      step="0.01"
+                      value={gamepadCfg.stickRadius ?? 0.12}
+                      onChange={event => updateGamepad({ stickRadius: Number(event.target.value) })}
+                    />
+                  </div>
+                </div>
+
+                <div className="km-field-row" style={{ marginTop: 8 }}>
+                  <div className="km-field">
+                    <label>L-Stick X%</label>
+                    <input
+                      className="km-input"
+                      type="number"
+                      min="0"
+                      max="100"
+                      style={{ width: 70 }}
+                      value={Math.round((gamepadCfg.stickX ?? 0.17) * 100)}
+                      onChange={event => updateGamepad({ stickX: clamp01(Number(event.target.value) / 100) })}
+                    />
+                  </div>
+                  <div className="km-field">
+                    <label>L-Stick Y%</label>
+                    <input
+                      className="km-input"
+                      type="number"
+                      min="0"
+                      max="100"
+                      style={{ width: 70 }}
+                      value={Math.round((gamepadCfg.stickY ?? 0.74) * 100)}
+                      onChange={event => updateGamepad({ stickY: clamp01(Number(event.target.value) / 100) })}
+                    />
+                  </div>
+                  <div className="km-field" style={{ flex: 1 }}>
+                    <label>Offsets (L / R)</label>
+                    <div style={{ fontSize: 11, color: 'var(--muted)' }}>
+                      L: {(gamepadCfg.axisOffsets?.lx || 0).toFixed(2)}, {(gamepadCfg.axisOffsets?.ly || 0).toFixed(2)} ·
+                      R: {(gamepadCfg.axisOffsets?.rx || 0).toFixed(2)}, {(gamepadCfg.axisOffsets?.ry || 0).toFixed(2)}
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ marginTop: 10 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <span style={{ fontSize: 12, fontWeight: 600 }}>Controller Button Bindings ({(gamepadCfg.buttonMappings || []).length})</span>
+                    <button
+                      type="button"
+                      className="secondary-btn"
+                      onClick={() => updateGamepad({
+                        buttonMappings: [
+                          ...(gamepadCfg.buttonMappings || []),
+                          { buttonIndex: 3, action: 'tap', label: 'Y Action', x: 0.85, y: 0.55, holdMode: 'instant', key: 'KeyE' }
+                        ]
+                      })}
+                    >
+                      <Plus size={12} /> Add button
+                    </button>
+                  </div>
+
+                  <div style={{ display: 'grid', gap: 6, maxHeight: 220, overflowY: 'auto' }}>
+                    {(gamepadCfg.buttonMappings || []).map((bm, idx) => (
+                      <div key={`${bm.buttonIndex}-${idx}`} style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', padding: '6px 8px', borderRadius: 6, background: 'rgba(255,255,255,0.03)', border: '1px solid var(--border)' }}>
+                        <select
+                          className="km-select"
+                          style={{ minWidth: 135 }}
+                          value={bm.buttonIndex}
+                          onChange={event => {
+                            const next = [...(gamepadCfg.buttonMappings || [])];
+                            next[idx] = { ...bm, buttonIndex: Number(event.target.value), label: formatGamepadButton(Number(event.target.value)) };
+                            updateGamepad({ buttonMappings: next });
+                          }}
+                        >
+                          {GAMEPAD_BUTTON_LABELS.map((lbl, bi) => (
+                            <option key={bi} value={bi}>{lbl}</option>
+                          ))}
+                        </select>
+                        <select
+                          className="km-select"
+                          value={bm.action || 'tap'}
+                          onChange={event => {
+                            const next = [...(gamepadCfg.buttonMappings || [])];
+                            next[idx] = { ...bm, action: event.target.value };
+                            updateGamepad({ buttonMappings: next });
+                          }}
+                        >
+                          <option value="tap">Touch Tap</option>
+                          <option value="key">Android Key</option>
+                        </select>
+                        {bm.action === 'key' ? (
+                          <KeyCaptureButton
+                            label="Key"
+                            value={bm.key || 'Space'}
+                            onChange={code => {
+                              const next = [...(gamepadCfg.buttonMappings || [])];
+                              next[idx] = { ...bm, key: code };
+                              updateGamepad({ buttonMappings: next });
+                            }}
+                          />
+                        ) : (
+                          <>
+                            <input
+                              className="km-input"
+                              type="number"
+                              min="0"
+                              max="100"
+                              style={{ width: 58 }}
+                              title="Tap X%"
+                              value={Math.round((bm.x ?? 0.8) * 100)}
+                              onChange={event => {
+                                const next = [...(gamepadCfg.buttonMappings || [])];
+                                next[idx] = { ...bm, x: clamp01(Number(event.target.value) / 100) };
+                                updateGamepad({ buttonMappings: next });
+                              }}
+                            />
+                            <input
+                              className="km-input"
+                              type="number"
+                              min="0"
+                              max="100"
+                              style={{ width: 58 }}
+                              title="Tap Y%"
+                              value={Math.round((bm.y ?? 0.7) * 100)}
+                              onChange={event => {
+                                const next = [...(gamepadCfg.buttonMappings || [])];
+                                next[idx] = { ...bm, y: clamp01(Number(event.target.value) / 100) };
+                                updateGamepad({ buttonMappings: next });
+                              }}
+                            />
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          className="secondary-btn"
+                          title="Remove binding"
+                          onClick={() => {
+                            const next = (gamepadCfg.buttonMappings || []).filter((_, i) => i !== idx);
+                            updateGamepad({ buttonMappings: next });
+                          }}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>

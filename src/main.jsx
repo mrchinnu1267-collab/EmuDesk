@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   Activity, AlertCircle, AppWindow, ArrowDownToLine, ChevronRight,
-  CircleHelp, Cpu, Download, FolderOpen, Gamepad2, HardDrive,
+  CircleHelp, Cpu, Download, FolderOpen, Gamepad2, HardDrive, LayoutGrid,
   Layers3, LogOut, Maximize2, Minimize2, Monitor, Play, Plus, RefreshCw, Search, Settings2,
   Smartphone, Square, Terminal, Volume2, VolumeX, Wifi, X
 } from 'lucide-react';
@@ -12,7 +12,9 @@ import LoginPage from './components/LoginPage.jsx';
 import MirrorKeymapOverlay from './components/MirrorKeymapOverlay.jsx';
 import GameControlsPanel from './components/GameControlsPanel.jsx';
 import PerformancePanel from './components/PerformancePanel.jsx';
+import AndroidSdkCenterPanel from './components/AndroidSdkCenterPanel.jsx';
 import StreamCanvas from './components/StreamCanvas.jsx';
+import VirtualAndroidPage from './virtual/VirtualAndroidPage.jsx';
 import { StreamAudioEngine } from './audio/StreamAudioEngine.js';
 import { createBlankProfile, createControl } from './keymap/presets.js';
 import { ANDROID_KEYCODE_MAP, getAndroidMetaState } from './keymap/androidKeycodes.js';
@@ -113,6 +115,13 @@ function App() {
   const [showLogin, setShowLogin] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState('');
+
+  // BUILT-IN ANDROID SDK CENTER
+  const [sdkStatus, setSdkStatus] = useState(null);
+  const [emulatorCompat, setEmulatorCompat] = useState(null);
+  const [sdkBusy, setSdkBusy] = useState(false);
+  const [sdkError, setSdkError] = useState('');
+  const [sdkProgressLogs, setSdkProgressLogs] = useState([]);
 
   const inFlight = useRef(false);
   const mirrorPanelRef = useRef(null);
@@ -469,6 +478,9 @@ function App() {
     try {
       const result = await window.androidDesk.refresh();
       setStatus(result);
+      if (result?.sdkStatus) {
+        setSdkStatus(result.sdkStatus);
+      }
 
       if (!selectedSerial && result.devices?.length) {
         const available = result.devices.find(
@@ -485,6 +497,75 @@ function App() {
       setBusy(false);
     }
   }, [selectedSerial]);
+
+  const refreshSdkStatus = useCallback(async (verifyChecksums = false) => {
+    setSdkBusy(true);
+    setSdkError('');
+    try {
+      const [result, compat] = await Promise.all([
+        verifyChecksums
+          ? window.androidDesk.verifySdkIntegrity?.()
+          : window.androidDesk.getSdkStatus?.(false),
+        window.androidDesk.getEmulatorCompatibility?.().catch(() => null)
+      ]);
+      if (result) setSdkStatus(result);
+      if (compat) setEmulatorCompat(compat);
+    } catch (error) {
+      setSdkError(error?.message || 'Unable to inspect built-in Android SDK.');
+    } finally {
+      setSdkBusy(false);
+    }
+  }, []);
+
+  const handleRestartAdb = useCallback(async () => {
+    setSdkBusy(true);
+    setSdkError('');
+    try {
+      const refreshed = await window.androidDesk.restartAdb?.();
+      if (refreshed) {
+        setStatus(refreshed);
+        if (refreshed.sdkStatus) setSdkStatus(refreshed.sdkStatus);
+      }
+      setNotice('Built-in ADB server restarted cleanly.');
+    } catch (error) {
+      setSdkError(error?.message || 'Unable to restart ADB server.');
+    } finally {
+      setSdkBusy(false);
+    }
+  }, []);
+
+  const handleRepairSdk = useCallback(async () => {
+    setSdkBusy(true);
+    setSdkError('');
+    try {
+      const result = await window.androidDesk.repairSdk?.();
+      if (result) setSdkStatus(result);
+      await refresh();
+      setNotice('Built-in Android SDK verified and repaired.');
+    } catch (error) {
+      setSdkError(error?.message || 'Failed to repair built-in Android SDK.');
+    } finally {
+      setSdkBusy(false);
+    }
+  }, [refresh]);
+
+  const handleInstallOptionalSdk = useCallback(async options => {
+    setSdkBusy(true);
+    setSdkError('');
+    setSdkProgressLogs([]);
+    try {
+      const result = await window.androidDesk.installOptionalSdk?.(options);
+      if (result) setSdkStatus(result);
+      await refresh();
+      const imgs = await window.androidDesk.listSystemImages?.();
+      if (imgs?.images) setSystemImages(imgs.images);
+      setNotice('Optional Android SDK components installed.');
+    } catch (error) {
+      setSdkError(error?.message || 'Failed to install optional SDK components.');
+    } finally {
+      setSdkBusy(false);
+    }
+  }, [refresh]);
 
   useEffect(() => {
     refresh();
@@ -512,8 +593,14 @@ function App() {
     const unsubscribe = window.androidDesk.onLog(entry => {
       setLogs(previous => [entry, ...previous].slice(0, 30));
     });
+    const unsubscribeSdk = window.androidDesk.onSdkProgress?.(entry => {
+      setSdkProgressLogs(previous => [entry, ...previous].slice(0, 40));
+    });
 
-    return unsubscribe;
+    return () => {
+      unsubscribe?.();
+      unsubscribeSdk?.();
+    };
   }, [refresh]);
 
   const activeProfile = keymapProfiles.find(p => p.id === activeProfileId) || keymapProfiles[0] || null;
@@ -523,6 +610,7 @@ function App() {
     profile: activeProfile,
     legacyFallback,
     mode: keymapMode,
+    activePage,
     mirroring,
     mirrorMode
   };
@@ -558,20 +646,25 @@ function App() {
     });
     keymapRuntimeRef.current = runtime;
 
-    const onPointerLockChange = () => runtime.handlePointerLockChange();
+    const onPointerLockChange = () => {
+      if (keymapStateRef.current.activePage === 'overview') {
+        runtime.handlePointerLockChange();
+      }
+    };
     const onBlur = () => runtime.releaseAll();
     const onWindowMouseUp = event => {
-      if (keymapStateRef.current.mode === 'play') {
+      if (keymapStateRef.current.activePage === 'overview' && keymapStateRef.current.mode === 'play') {
         runtime.handleMouseUp(event);
       }
     };
     const onWindowKeyUp = event => {
-      if (keymapStateRef.current.mode === 'play') {
+      if (keymapStateRef.current.activePage === 'overview' && keymapStateRef.current.mode === 'play') {
         runtime.handleKeyUp(event);
       }
     };
     const onWindowMouseMove = event => {
       if (
+        keymapStateRef.current.activePage === 'overview' &&
         keymapStateRef.current.mode === 'play' &&
         runtime.freeLookState?.active &&
         !document.pointerLockElement &&
@@ -597,10 +690,10 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (keymapMode !== 'play' || !mirroring || !selectedSerial) {
+    if (activePage !== 'overview' || keymapMode !== 'play' || !mirroring || !selectedSerial) {
       keymapRuntimeRef.current?.releaseAll();
     }
-  }, [keymapMode, mirroring, selectedSerial]);
+  }, [activePage, keymapMode, mirroring, selectedSerial]);
 
   // ==========================================
   // LIVE SCREEN MIRRORING (H.264 STREAM + PNG FALLBACK)
@@ -1465,6 +1558,24 @@ function App() {
         </button>
 
         <button
+          className={`nav-item ${activePage === 'gamecenter' ? 'active' : ''}`}
+          onClick={() => setActivePage('gamecenter')}
+        >
+          <LayoutGrid size={18} />
+          Game Center
+          {activePage === 'gamecenter' && <span className="nav-dot" />}
+        </button>
+
+        <button
+          className={`nav-item ${activePage === 'virtual' ? 'active' : ''}`}
+          onClick={() => setActivePage('virtual')}
+        >
+          <Layers3 size={18} />
+          Virtual Android
+          {activePage === 'virtual' && <span className="nav-dot" />}
+        </button>
+
+        <button
           className={`nav-item ${activePage === 'controls' ? 'active' : ''}`}
           onClick={() => setActivePage('controls')}
         >
@@ -1480,11 +1591,15 @@ function App() {
         <div className="nav-label tools-label">TOOLS</div>
 
         <button
-          className="nav-item"
-          onClick={() => window.androidDesk.openSdkManager()}
+          className={`nav-item ${activePage === 'sdk' ? 'active' : ''}`}
+          onClick={() => {
+            setActivePage('sdk');
+            refreshSdkStatus(false);
+          }}
         >
-          <FolderOpen size={18} />
-          SDK location
+          <HardDrive size={18} />
+          Android SDK
+          {activePage === 'sdk' && <span className="nav-dot" />}
         </button>
 
         <button
@@ -1502,23 +1617,28 @@ function App() {
         <div className="sidebar-bottom">
           <div className="help-card">
             <div className="help-icon">
-              <CircleHelp size={18} />
+              <HardDrive size={18} />
             </div>
 
-            <strong>Need a hand?</strong>
+            <strong>{sdkStatus?.ready ? 'Built-in SDK Ready' : 'Built-in SDK'}</strong>
 
             <p>
-              Install Android Studio and an Android Virtual Device to get started.
+              {sdkStatus?.ready
+                ? `ADB ${sdkStatus.adbVersion || ''} and scrcpy ${sdkStatus.scrcpyVersion || ''} are verified and self-contained.`
+                : (sdkStatus?.recoveryHint || 'Self-contained ADB & scrcpy runtime. Repair or verify anytime.')}
             </p>
 
-            <a
-              href="https://developer.android.com/studio"
-              target="_blank"
-              rel="noreferrer"
+            <button
+              type="button"
+              className="help-link"
+              onClick={() => {
+                setActivePage('sdk');
+                refreshSdkStatus(false);
+              }}
             >
-              Android setup guide
+              Android SDK Center
               <ChevronRight size={13} />
-            </a>
+            </button>
           </div>
 
           <div
@@ -1570,7 +1690,10 @@ function App() {
               {activePage === 'devices' && 'Devices'}
               {activePage === 'apps' && 'App management'}
               {activePage === 'instances' && 'Virtual devices'}
+              {activePage === 'gamecenter' && 'Game Center'}
+              {activePage === 'virtual' && 'Virtual Android'}
               {activePage === 'controls' && 'Game controls'}
+              {activePage === 'sdk' && 'Android SDK Center'}
               {activePage === 'performance' && 'Performance'}
             </b>
           </div>
@@ -1600,9 +1723,17 @@ function App() {
               </button>
             )}
 
-            <div className={`connection ${status.ready ? 'online' : ''}`}>
+            <div
+              className={`connection ${status.ready ? 'online' : ''}`}
+              onClick={() => {
+                setActivePage('sdk');
+                refreshSdkStatus(false);
+              }}
+              style={{ cursor: 'pointer' }}
+              title="Open Android SDK Center"
+            >
               <span />
-              {status.ready ? 'ADB ready' : 'ADB setup needed'}
+              {status.ready ? 'Built-in SDK Ready' : 'SDK Repair Needed'}
             </div>
 
             <button
@@ -1711,25 +1842,28 @@ function App() {
               </div>
 
               <div className="setup-copy">
-                <strong>Connect your Android SDK</strong>
+                <strong>Built-in Android SDK Needs Repair</strong>
 
                 <p>
-                  Install Android Studio, then install Android SDK
-                  Platform-Tools and Android Emulator. Set
-                  <code> ANDROID_SDK_ROOT </code>
-                  if your SDK is in a custom folder.
+                  {sdkStatus?.recoveryHint || status.message || 'Core built-in ADB or scrcpy binaries could not be verified.'}
                 </p>
 
-                <a
-                  href="https://developer.android.com/studio"
-                  target="_blank"
-                  rel="noreferrer"
+                <button
+                  type="button"
+                  className="help-link"
+                  onClick={() => {
+                    setActivePage('sdk');
+                    refreshSdkStatus(false);
+                  }}
                 >
-                  Download Android Studio
+                  Open Android SDK Center
                   <ChevronRight size={14} />
-                </a>
+                </button>
               </div>
 
+              <button className="primary-btn" disabled={sdkBusy} onClick={handleRepairSdk}>
+                Repair SDK
+              </button>
               <button className="secondary-btn" onClick={refresh}>
                 Check again
               </button>
@@ -2247,6 +2381,41 @@ function App() {
           />
           </div>
 
+          {/* ANDROID SDK CENTER */}
+          <div className={activePage === 'sdk' ? '' : 'page-hidden'}>
+          <AndroidSdkCenterPanel
+            sdkStatus={sdkStatus}
+            emulatorCompat={emulatorCompat}
+            devices={status.devices}
+            diagnosticLogs={logs}
+            busy={sdkBusy}
+            error={sdkError}
+            progressLogs={sdkProgressLogs}
+            onVerify={() => refreshSdkStatus(true)}
+            onRepair={handleRepairSdk}
+            onRestartAdb={handleRestartAdb}
+            onOpenFolder={() => window.androidDesk.openSdkManager()}
+            onInstallOptional={handleInstallOptionalSdk}
+            onRefresh={() => refreshSdkStatus(false)}
+          />
+          </div>
+
+          {/* VIRTUAL ANDROID GAME CENTER & PLAYER WORKSPACE */}
+          <div className={activePage === 'virtual' || activePage === 'gamecenter' ? '' : 'page-hidden'}>
+            <VirtualAndroidPage
+              active={activePage === 'virtual' || activePage === 'gamecenter'}
+              entryPage={activePage}
+              onNavigatePage={setActivePage}
+              profiles={keymapProfiles}
+              onSaveProfile={handleSaveProfile}
+              onDeleteProfile={handleDeleteProfile}
+              onResetDefaults={handleResetDefaults}
+              onImportProfile={handleImportProfile}
+              onExportProfile={handleExportProfile}
+              onUpdateProfile={handleUpdateProfile}
+            />
+          </div>
+
           {/* VIRTUAL DEVICES */}
           <div className={activePage === 'instances' ? '' : 'page-hidden'}>
           <section className="section" id="instances">
@@ -2278,10 +2447,13 @@ function App() {
 
                 <button
                   className="secondary-btn"
-                  onClick={() => window.androidDesk.openSdkManager()}
+                  onClick={() => {
+                    setActivePage('sdk');
+                    refreshSdkStatus(false);
+                  }}
                 >
                   <Settings2 size={15} />
-                  SDK tools
+                  Android SDK Center
                 </button>
               </div>
             </div>
@@ -2385,27 +2557,39 @@ function App() {
                   </div>
 
                   <strong>
-                    {status.ready
-                      ? 'No virtual devices yet'
-                      : 'SDK setup required'}
+                    {!sdkStatus?.emulatorAvailable || !systemImages.length
+                      ? 'Optional Emulator Runtime Needed'
+                      : 'No virtual devices yet'}
                   </strong>
 
                   <p>
-                    {status.ready
-                      ? 'Create an Android Virtual Device in Android Studio Device Manager.'
-                      : 'Once the SDK is installed, your virtual devices will appear here.'}
+                    {!sdkStatus?.emulatorAvailable || !systemImages.length
+                      ? 'Physical phone ADB and scrcpy mirroring work out of the box. Install optional Android Emulator components in Android SDK Center to run local AVDs.'
+                      : 'Click "Create AVD" above to create an Android Virtual Device inside EmuDesk.'}
                   </p>
 
-                  <a
-                    href="https://developer.android.com/studio/run/managing-avds"
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {status.ready
-                      ? 'How to create an AVD'
-                      : 'View setup instructions'}
-                    <ChevronRight size={13} />
-                  </a>
+                  {!sdkStatus?.emulatorAvailable || !systemImages.length ? (
+                    <button
+                      type="button"
+                      className="help-link"
+                      onClick={() => {
+                        setActivePage('sdk');
+                        refreshSdkStatus(false);
+                      }}
+                    >
+                      Open Android SDK Center
+                      <ChevronRight size={13} />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="help-link"
+                      onClick={() => setShowCreateAvd(true)}
+                    >
+                      Create AVD
+                      <ChevronRight size={13} />
+                    </button>
+                  )}
                 </div>
               )}
             </div>
