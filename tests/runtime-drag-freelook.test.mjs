@@ -158,7 +158,7 @@ test('Free Look rAF interpolation preserves 100% mouse displacement smoothly acr
       safety++;
     }
 
-    assert.ok(safety > 1, 'Expected smooth multi-frame interpolation');
+    assert.equal(safety, 1, 'Expected 1:1 zero-lag rAF coalesced flush');
     assert.equal(runtime.handleKeyUp(noopEvent({ code: 'AltLeft', altKey: false })), true);
 
     const flDown = calls.find(c => c[0] === 'down' && c[1] === 3);
@@ -166,6 +166,16 @@ test('Free Look rAF interpolation preserves 100% mouse displacement smoothly acr
     assert.ok(flDown && flUp);
     assert.equal(flUp[2], flDown[2] + 60);
     assert.equal(flUp[3], flDown[3] - 30);
+
+    // Also verify clientX/clientY delta fallback when movementX/Y is 0 without pointer lock
+    runtime.handleKeyDown(noopEvent({ code: 'AltLeft', altKey: true }));
+    runtime.handleMouseMove({ movementX: 0, movementY: 0, clientX: 400, clientY: 300 });
+    runtime.handleMouseMove({ movementX: 0, movementY: 0, clientX: 425, clientY: 280 });
+    while (queued.length > 0) queued.shift().cb(ts + 8.33);
+    runtime.handleKeyUp(noopEvent({ code: 'AltLeft', altKey: false }));
+    const fallbackUp = calls.filter(c => c[0] === 'up' && c[1] === 3).pop();
+    assert.equal(fallbackUp[2], flDown[2] + 25);
+    assert.equal(fallbackUp[3], flDown[3] - 20);
   } finally {
     globalThis.requestAnimationFrame = prevRaf;
     globalThis.cancelAnimationFrame = prevCancel;

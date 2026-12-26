@@ -290,21 +290,16 @@ export class KeymapRuntime {
       return;
     }
 
-    const step = now => {
+    const step = () => {
       const state = this.freeLookState;
       if (!state || !state.active) return;
       state.rafId = 0;
 
-      const ts = typeof now === 'number' && Number.isFinite(now) ? now : performance.now();
-      const dt = state.lastTs ? clamp(ts - state.lastTs, 1, 33) : 16.67;
-      state.lastTs = ts;
-
-      // Time-based displacement interpolation: 100% mass-conserving across 60–164 Hz.
-      const alpha = 1 - Math.exp(-dt / 14);
-      const stepX = Math.abs(state.remX) < 0.12 ? state.remX : state.remX * alpha;
-      const stepY = Math.abs(state.remY) < 0.12 ? state.remY : state.remY * alpha;
-      state.remX -= stepX;
-      state.remY -= stepY;
+      const stepX = state.remX || 0;
+      const stepY = state.remY || 0;
+      state.remX = 0;
+      state.remY = 0;
+      state.lastTs = 0;
 
       const serial = this.getSerial();
       const size = this.getScreenSize();
@@ -324,20 +319,13 @@ export class KeymapRuntime {
           { allowRecenter: false }
         );
       }
-
-      if (Math.abs(state.remX) >= 0.01 || Math.abs(state.remY) >= 0.01) {
-        state.rafId = requestAnimationFrame(step);
-      } else {
-        state.remX = 0;
-        state.remY = 0;
-        state.lastTs = 0;
-      }
     };
 
     fl.rafId = requestAnimationFrame(step);
   }
 
   handleMouseMove(event) {
+    const prevCursor = this.lastCursorPos;
     if (typeof event?.clientX === 'number' && typeof event?.clientY === 'number') {
       this.lastCursorPos = { clientX: event.clientX, clientY: event.clientY };
     }
@@ -346,9 +334,10 @@ export class KeymapRuntime {
     const size = this.getScreenSize();
     if (!serial || !size?.width || !size?.height) return;
 
+    const pointerLocked = typeof document !== 'undefined' && Boolean(document.pointerLockElement);
+
     if (this.skillStates.size > 0) {
       const legacy = this.getLegacyFallback();
-      const pointerLocked = typeof document !== 'undefined' && Boolean(document.pointerLockElement);
       for (const st of this.skillStates.values()) {
         if (st.cancelled) continue;
         const sens = clamp(Number(st.control.sensitivity) || 1.2, 0.2, 5);
@@ -381,8 +370,12 @@ export class KeymapRuntime {
       }
     }
 
-    const dx = event.movementX || 0;
-    const dy = event.movementY || 0;
+    let dx = event?.movementX || 0;
+    let dy = event?.movementY || 0;
+    if (dx === 0 && dy === 0 && !pointerLocked && prevCursor && typeof event?.clientX === 'number' && typeof event?.clientY === 'number') {
+      dx = event.clientX - prevCursor.clientX;
+      dy = event.clientY - prevCursor.clientY;
+    }
     if (dx === 0 && dy === 0) return;
 
     if (this.freeLookState?.active) {
