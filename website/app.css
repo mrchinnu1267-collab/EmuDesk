@@ -1,14 +1,28 @@
 :root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --surface: #f8f8fa;
+  --surface-2: #f1f1f4;
+  --border: #e4e4e7;
+  --text: #09090b;
+  --muted: #52525b;
+  --dim: #71717a;
+  --good: #10b981;
+  --warn: #eab308;
+  --bad: #ef4444;
+}
+
+:root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #090b10;
   --surface: #0d1017;
   --surface-2: #121722;
   --border: #1b2230;
-  --text: #f8fafc;
-  --muted: #94a3b8;
-  --dim: #64748b;
+  --text: #ffffff;
+  --muted: #d8b4fe;
+  --dim: #a855f7;
   --good: #10b981;
-  --warn: #f59e0b;
+  --warn: #facc15;
   --bad: #f87171;
 }
 
@@ -32,6 +46,81 @@ button, input, select, textarea {
 
 .hidden {
   display: none !important;
+}
+
+/* STARTUP MOBILE CONNECTION NOTE */
+.connect-note-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(9, 9, 11, 0.72);
+  backdrop-filter: blur(6px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.connect-note-card {
+  width: 100%;
+  max-width: 520px;
+  background: var(--surface);
+  color: var(--text);
+  border: 2px solid var(--warn);
+  border-radius: 16px;
+  padding: 26px 28px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+}
+
+.connect-note-badge {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.1px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fef9c3;
+  color: #09090b;
+  border: 1px solid #eab308;
+  margin-bottom: 12px;
+}
+
+:root[data-theme="dark"] .connect-note-badge {
+  background: #1e1530;
+  color: #facc15;
+  border-color: #7e22ce;
+}
+
+.connect-note-card h2 {
+  font-size: 20px;
+  line-height: 1.25;
+  margin-bottom: 6px;
+}
+
+.connect-note-sub {
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 14px;
+}
+
+.connect-note-steps {
+  margin: 0 0 20px 20px;
+  display: grid;
+  gap: 9px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.connect-note-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.connect-note-ok-btn {
+  min-width: 120px;
+  height: 40px;
+  font-size: 14px;
+  font-weight: 700;
 }
 
 /* LOGIN SHELL */
@@ -62,7 +151,18 @@ button, input, select, textarea {
   width: 34px;
   height: 34px;
   border-radius: 8px;
-  background: #161d2b;
+  background: #fef9c3;
+  border: 1px solid #eab308;
+  color: #09090b;
+  display: grid;
+  place-items: center;
+}
+
+:root[data-theme="dark"] .brand-mark {
+  background: #1e1530;
+  border-color: #7e22ce;
+  color: #facc15;
+}
   border: 1px solid #263145;
   display: grid;
   place-items: center;
@@ -105,8 +205,15 @@ button, input, select, textarea {
 }
 
 .tab-btn.active {
-  background: #161d2b;
-  color: var(--text);
+  background: #fef9c3;
+  color: #09090b;
+  border: 1px solid #eab308;
+}
+
+:root[data-theme="dark"] .tab-btn.active {
+  background: #9333ea;
+  color: #ffffff;
+  border-color: #a855f7;
 }
 
 .login-card h1 {
@@ -180,13 +287,23 @@ button, input, select, textarea {
 }
 
 .btn-primary {
-  background: #f8fafc;
-  color: #090b10;
-  border-color: #f8fafc;
+  background: #facc15;
+  color: #09090b;
+  border-color: #facc15;
 }
 
 .btn-primary:hover {
-  background: #e2e8f0;
+  background: #eab308;
+}
+
+:root[data-theme="dark"] .btn-primary {
+  background: #9333ea;
+  color: #ffffff;
+  border-color: #a855f7;
+}
+
+:root[data-theme="dark"] .btn-primary:hover {
+  background: #7e22ce;
 }
 
 .btn-danger {
@@ -270,9 +387,16 @@ button, input, select, textarea {
 }
 
 .nav-btn.active {
-  background: #161d2b;
-  color: var(--text);
-  font-weight: 600;
+  background: #fef9c3;
+  color: #09090b;
+  border-left: 3px solid #eab308;
+  font-weight: 700;
+}
+
+:root[data-theme="dark"] .nav-btn.active {
+  background: #1e1530;
+  color: #e9d5ff;
+  border-left: 3px solid #facc15;
 }
 
 .sidebar-footer {

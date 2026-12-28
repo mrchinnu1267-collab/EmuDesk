@@ -594,6 +594,31 @@ document.getElementById('audio-capture-btn').addEventListener('click', async () 
   }
 });
 
+// Startup Mobile Connection Note (shown on every opening until user clicks OK)
+const connectNoteModal = document.getElementById('connect-note-modal');
+const connectNoteOk = document.getElementById('connect-note-ok');
+if (connectNoteModal && connectNoteOk) {
+  connectNoteOk.addEventListener('click', () => {
+    connectNoteModal.classList.add('hidden');
+  });
+}
+
+// Day / Night theme toggle (Day = White/Black/Yellow, Night = Dark/Purple/Yellow/White)
+const themeToggleBtn = document.getElementById('theme-toggle-btn');
+const applyWebTheme = (mode) => {
+  const m = mode === 'dark' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = m;
+  if (themeToggleBtn) themeToggleBtn.textContent = m === 'dark' ? 'Night Mode' : 'Day Mode';
+  try { localStorage.setItem('emudesk.web.themeMode', m); } catch {}
+};
+applyWebTheme(localStorage.getItem('emudesk.web.themeMode') || 'light');
+if (themeToggleBtn) {
+  themeToggleBtn.addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    applyWebTheme(next);
+  });
+}
+
 // Auto-restore active browser session on load
 const initialStore = readStore();
 if (initialStore.activeEmail && initialStore.users[initialStore.activeEmail]) {

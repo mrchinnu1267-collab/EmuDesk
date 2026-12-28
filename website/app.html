@@ -8,6 +8,25 @@
   <link rel="stylesheet" href="./app.css" />
 </head>
 <body>
+  <!-- STARTUP MOBILE CONNECTION NOTE (shown on every opening) -->
+  <div id="connect-note-modal" class="connect-note-backdrop" role="dialog" aria-modal="true" aria-labelledby="connect-note-title">
+    <div class="connect-note-card">
+      <div class="connect-note-badge">QUICK START GUIDE</div>
+      <h2 id="connect-note-title">How to Connect Your Mobile to EmuDesk</h2>
+      <p class="connect-note-sub">Follow these simple steps to mirror and control your Android phone on your PC without touching it:</p>
+      <ol class="connect-note-steps">
+        <li><strong>Enable Developer Options:</strong> Open <b>Settings → About phone</b> on your mobile and tap <b>Build number</b> 7 times.</li>
+        <li><strong>Turn On USB Debugging:</strong> Go to <b>Settings → Developer options</b> and enable <b>USB debugging</b>.</li>
+        <li><strong>Connect USB Cable:</strong> Plug your mobile into your PC or laptop with a USB data cable.</li>
+        <li><strong>Allow Debugging Prompt:</strong> Unlock your phone and tap <b>Allow</b> on the <i>"Allow USB debugging?"</i> popup.</li>
+        <li><strong>Start Mirroring:</strong> Click <b>Connect Android (USB)</b> (in Chrome/Edge) or select your device in EmuDesk to play and control apps!</li>
+      </ol>
+      <div class="connect-note-actions">
+        <button id="connect-note-ok" type="button" class="btn btn-primary connect-note-ok-btn">OK</button>
+      </div>
+    </div>
+  </div>
+
   <!-- LOGIN / REGISTER / FORGOT PASSWORD -->
   <section id="login-view" class="login-shell">
     <div class="login-card">
@@ -147,6 +166,7 @@
           <p style="font-size:12px; color:var(--muted);">Connect via WebUSB (Chrome/Edge), capture &amp; tap your screen, manage game keymaps, and boost audio up to 400%.</p>
         </div>
         <div class="row">
+          <button id="theme-toggle-btn" type="button" class="btn">Day Mode</button>
           <span id="usb-status-pill" class="pill">No USB device</span>
           <button id="connect-usb-btn" type="button" class="btn btn-primary">Connect Android (USB)</button>
           <button id="disconnect-usb-btn" type="button" class="btn hidden">Disconnect</button>

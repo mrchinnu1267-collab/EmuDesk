@@ -4,10 +4,11 @@ import { createRoot } from 'react-dom/client';
 import {
   Activity, AlertCircle, AppWindow, ArrowDownToLine, ChevronRight,
   CircleHelp, Cpu, Download, FolderOpen, Gamepad2, HardDrive, LayoutGrid,
-  Layers3, LogOut, Maximize2, Minimize2, Monitor, Play, Plus, RefreshCw, Search, Settings2,
-  Smartphone, Square, Terminal, Volume2, VolumeX, Wifi, X
+  Layers3, LogOut, Maximize2, Minimize2, Monitor, Moon, Play, Plus, RefreshCw, Search, Settings2,
+  Smartphone, Square, Sun, Terminal, Volume2, VolumeX, Wifi, X
 } from 'lucide-react';
 import './styles.css';
+import './dark-theme.css';
 import LoginPage from './components/LoginPage.jsx';
 import MirrorKeymapOverlay from './components/MirrorKeymapOverlay.jsx';
 import GameControlsPanel from './components/GameControlsPanel.jsx';
@@ -20,6 +21,41 @@ import { StreamAudioEngine } from './audio/StreamAudioEngine.js';
 import { createBlankProfile, createControl } from './keymap/presets.js';
 import { ANDROID_KEYCODE_MAP, getAndroidMetaState } from './keymap/androidKeycodes.js';
 import { KeymapRuntime } from './keymap/runtime.js';
+
+// Browser UI preview shim (only active outside Electron when preload is absent)
+if (typeof window !== 'undefined' && !window.androidDesk) {
+  const createPreviewBridge = () => new Proxy({}, {
+    get(_t, prop) {
+      const name = String(prop);
+      if (name.startsWith('on')) return () => () => {};
+      if (name === 'userGetState') {
+        return async () => ({
+          activeUser: { name: 'EmuDesk', email: 'preview@emudesk.local', initials: 'ED' },
+          accounts: []
+        });
+      }
+      if (name === 'keymapListProfiles') return async () => ({ profiles: [] });
+      if (name === 'getStatus') return async () => ({ ready: true, avds: [], devices: [], message: 'Browser UI Preview' });
+      if (name === 'virtualListInstances' || name === 'virtualListAvds') return async () => ({ ok: true, instances: [], avds: [] });
+      if (name === 'sdkGetStatus') return async () => ({ ok: true, ready: true, status: 'ready', components: [] });
+      if (name === 'displayGetState' || name === 'gpuGetState') return async () => ({ ok: true });
+      return async () => ({
+        ok: true,
+        ready: true,
+        avds: [],
+        devices: [],
+        profiles: [],
+        instances: [],
+        logs: [],
+        apps: [],
+        components: [],
+        message: 'Browser UI Preview'
+      });
+    }
+  });
+  window.androidDesk = createPreviewBridge();
+  if (!window.desk) window.desk = window.androidDesk;
+}
 
 function App() {
   const [status, setStatus] = useState({
@@ -87,6 +123,20 @@ function App() {
     return Number.isFinite(saved) && saved >= 0.6 && saved <= 1.5 ? saved : 1;
   });
   const [legacyFallback, setLegacyFallback] = useState(false);
+  const [showConnectNote, setShowConnectNote] = useState(true);
+  const [themeMode, setThemeMode] = useState(() => {
+    try {
+      const saved = localStorage.getItem('desk.themeMode');
+      return saved === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = themeMode;
+    try { localStorage.setItem('desk.themeMode', themeMode); } catch { /* ignore */ }
+  }, [themeMode]);
 
   useEffect(() => {
     try { localStorage.setItem('desk.hudOpacity', String(overlayOpacity)); } catch { /* ignore */ }
@@ -1711,6 +1761,72 @@ function App() {
   }
 
   return (
+    <>
+      {showConnectNote && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            background: 'rgba(9, 9, 11, 0.72)',
+            backdropFilter: 'blur(6px)',
+            display: 'grid',
+            placeItems: 'center',
+            padding: 20
+          }}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: 520,
+              background: themeMode === 'dark' ? '#0d1017' : '#ffffff',
+              color: themeMode === 'dark' ? '#ffffff' : '#09090b',
+              border: themeMode === 'dark' ? '2px solid #a855f7' : '2px solid #eab308',
+              borderRadius: 16,
+              padding: '26px 28px',
+              boxShadow: '0 24px 60px rgba(0, 0, 0, 0.35)'
+            }}
+          >
+            <div
+              style={{
+                display: 'inline-block',
+                fontSize: 10,
+                fontWeight: 700,
+                letterSpacing: '1.1px',
+                padding: '4px 10px',
+                borderRadius: 999,
+                background: themeMode === 'dark' ? '#1e1530' : '#fef9c3',
+                color: themeMode === 'dark' ? '#facc15' : '#09090b',
+                border: themeMode === 'dark' ? '1px solid #7e22ce' : '1px solid #eab308',
+                marginBottom: 12
+              }}
+            >
+              QUICK START GUIDE
+            </div>
+            <h2 style={{ margin: '0 0 6px', fontSize: 20 }}>How to Connect Your Mobile to EmuDesk</h2>
+            <p style={{ margin: '0 0 14px', fontSize: 13, color: themeMode === 'dark' ? '#d8b4fe' : '#52525b' }}>
+              Follow these steps to mirror and control your Android phone on your PC without touching it:
+            </p>
+            <ol style={{ margin: '0 0 20px 20px', display: 'grid', gap: 8, fontSize: 13, lineHeight: 1.45, padding: 0 }}>
+              <li><strong>Enable Developer Options:</strong> Open <b>Settings → About phone</b> on your mobile and tap <b>Build number</b> 7 times.</li>
+              <li><strong>Turn On USB Debugging:</strong> Go to <b>Settings → Developer options</b> and enable <b>USB debugging</b>.</li>
+              <li><strong>Connect USB Cable:</strong> Plug your mobile into your PC or laptop using a USB data cable.</li>
+              <li><strong>Allow Debugging Prompt:</strong> Unlock your phone and tap <b>Allow</b> on the <i>&quot;Allow USB debugging?&quot;</i> popup.</li>
+              <li><strong>Start Mirroring:</strong> Select your device in <b>Live screen mirroring</b> and click <b>Start mirroring</b>.</li>
+            </ol>
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                className="primary-btn"
+                style={{ minWidth: 120, height: 40, fontSize: 14, fontWeight: 700 }}
+                onClick={() => setShowConnectNote(false)}
+              >
+                OK
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand">
@@ -1914,6 +2030,17 @@ function App() {
           </div>
 
           <div className="top-actions">
+            <button
+              type="button"
+              className="secondary-btn"
+              style={{ height: 30, padding: '0 10px', fontSize: 10 }}
+              onClick={() => setThemeMode(prev => (prev === 'light' ? 'dark' : 'light'))}
+              title={themeMode === 'light' ? 'Switch to Night Mode (Dark)' : 'Switch to Day Mode (Light)'}
+            >
+              {themeMode === 'light' ? <Sun size={13} /> : <Moon size={13} />}
+              {themeMode === 'light' ? 'Day Mode' : 'Night Mode'}
+            </button>
+
             <button
               type="button"
               className="secondary-btn"
@@ -2925,8 +3052,8 @@ function App() {
                 style={{
                   marginBottom: 18,
                   padding: 20,
-                  background: '#111827',
-                  border: '1px solid #1e293b',
+                  background: '#ffffff',
+                  border: '1px solid #e4e4e7',
                   borderRadius: 14,
                   boxShadow: '0 10px 28px rgba(0, 0, 0, 0.35)'
                 }}
@@ -2939,8 +3066,8 @@ function App() {
                   marginBottom: 16
                 }}>
                   <div>
-                    <h3 style={{ margin: 0, fontSize: 17, color: '#f1f5f9' }}>Device information</h3>
-                    <p style={{ margin: '5px 0 0', color: '#94a3b8', fontSize: 12 }}>
+                    <h3 style={{ margin: 0, fontSize: 17, color: '#09090b' }}>Device information</h3>
+                    <p style={{ margin: '5px 0 0', color: '#3f3f46', fontSize: 12 }}>
                       Technical details reported by Android Debug Bridge
                     </p>
                   </div>
@@ -2977,14 +3104,14 @@ function App() {
                       key={label}
                       style={{
                         padding: '11px 12px',
-                        background: '#0f172a',
-                        border: '1px solid #1e293b',
+                        background: '#f8f8fa',
+                        border: '1px solid #e4e4e7',
                         borderRadius: 9,
                         minWidth: 0
                       }}
                     >
                       <div style={{
-                        color: '#94a3b8',
+                        color: '#3f3f46',
                         fontSize: 11,
                         marginBottom: 5,
                         textTransform: 'uppercase',
@@ -2993,7 +3120,7 @@ function App() {
                         {label}
                       </div>
                       <div style={{
-                        color: '#f1f5f9',
+                        color: '#09090b',
                         fontSize: 13,
                         fontWeight: 600,
                         overflowWrap: 'anywhere'
@@ -3185,7 +3312,7 @@ function App() {
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
-              <label style={{ fontSize: 13, color: '#94a3b8' }}>Target device</label>
+              <label style={{ fontSize: 13, color: '#3f3f46' }}>Target device</label>
               <select
                 value={selectedSerial}
                 onChange={event => {
@@ -3252,7 +3379,7 @@ function App() {
                 </tbody>
               </table>
             </div>
-            <p style={{ marginTop: 10, color: '#778399', fontSize: 12 }}>
+            <p style={{ marginTop: 10, color: '#52525b', fontSize: 12 }}>
               This list shows user-installed apps only. Uninstall requires confirmation and removes the selected app from the chosen device.
             </p>
           </section>
@@ -3306,6 +3433,7 @@ function App() {
         </div>
       </main>
     </div>
+    </>
   );
 }
 
