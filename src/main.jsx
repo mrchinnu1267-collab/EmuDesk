@@ -1830,8 +1830,8 @@ function App() {
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand">
-          <div className="brand-mark">
-            <Layers3 size={21} />
+          <div className="brand-mark" style={{ overflow: 'hidden', padding: 0 }}>
+            <img src="./icon.png" alt="EmuDesk" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
           </div>
 
           <div>
