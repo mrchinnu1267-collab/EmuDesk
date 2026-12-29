@@ -65,10 +65,14 @@ test('Auth helpers: email validation and friendly error normalization', () => {
   assert.match(normalizeAuthError(new Error('Email not confirmed')), /verify your email/i);
 });
 
-test('Live Supabase Auth, RLS, cross-account isolation, and Pro-upgrade prevention', async () => {
+test('Live Supabase Auth, RLS, cross-account isolation, and Pro-upgrade prevention', async (t) => {
   const env = loadDotEnv();
-  const url = env.VITE_SUPABASE_URL;
-  const key = env.VITE_SUPABASE_ANON_KEY;
+  const url = process.env.VITE_SUPABASE_URL || env.VITE_SUPABASE_URL;
+  const key = process.env.VITE_SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY;
+  if ((!url || !key) && process.env.CI) {
+    t.skip('Supabase .env credentials are not configured in CI environment');
+    return;
+  }
   assert.ok(url && key, '.env must define VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY');
 
   const storageA = createMemoryStorage();
