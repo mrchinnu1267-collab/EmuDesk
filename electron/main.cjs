@@ -22,6 +22,7 @@ const {
   AdbTouchSessionManager
 } = require('./keymap-engine.cjs');
 const { ScrcpyStreamManager, buildScrcpyLaunchArgs } = require('./scrcpy-stream.cjs');
+const { AppSessionTimer, DEFAULT_APP_SESSION_LIMIT_SECONDS, EXTENDED_APP_SESSION_LIMIT_SECONDS } = require('./session-timer.cjs');
 const { LocalUserStore } = require('./userStore.cjs');
 const { VirtualEngineManager } = require('./virtual-engine/manager.cjs');
 const { registerVirtualEngineIpc } = require('./virtual-engine/ipc.cjs');
@@ -37,6 +38,75 @@ const {
   parseOpenglVersion
 } = require('./performance.cjs');
 
+let pendingDeepLinkUrl = null;
+let rendererReady = false;
+
+function isValidAuthDeepLink(rawUrl) {
+  if (typeof rawUrl !== 'string') return false;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    return parsed.protocol === 'emudesk:' && parsed.hostname === 'auth';
+  } catch {
+    return false;
+  }
+}
+
+function extractAuthDeepLink(argv = []) {
+  if (!Array.isArray(argv)) return null;
+  for (const arg of argv) {
+    if (typeof arg === 'string' && arg.startsWith('emudesk://') && isValidAuthDeepLink(arg)) {
+      return arg.trim();
+    }
+  }
+  return null;
+}
+
+function forwardAuthDeepLink(rawUrl) {
+  if (!isValidAuthDeepLink(rawUrl)) return false;
+  const clean = rawUrl.trim();
+  if (win && !win.isDestroyed() && rendererReady) {
+    win.webContents.send('desk:auth-callback', clean);
+    pendingDeepLinkUrl = null;
+    return true;
+  }
+  pendingDeepLinkUrl = clean;
+  return true;
+}
+
+// Register emudesk:// protocol (dev + packaged Windows)
+if (process.defaultApp) {
+  if (process.argv.length >= 2) {
+    app.setAsDefaultProtocolClient('emudesk', process.execPath, [path.resolve(process.argv[1])]);
+  }
+} else {
+  app.setAsDefaultProtocolClient('emudesk');
+}
+
+const initialDeepLink = extractAuthDeepLink(process.argv);
+if (initialDeepLink) pendingDeepLinkUrl = initialDeepLink;
+
+const gotTheLock = app.requestSingleInstanceLock();
+if (!gotTheLock) {
+  app.quit();
+} else {
+  app.on('second-instance', (_event, commandLine) => {
+    const deepLink = extractAuthDeepLink(commandLine);
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+    }
+    if (deepLink) {
+      forwardAuthDeepLink(deepLink);
+    }
+  });
+}
+
+app.on('open-url', (event, rawUrl) => {
+  event.preventDefault();
+  forwardAuthDeepLink(rawUrl);
+});
+
 let win;
 let sdkPath;
 let tools;
@@ -48,6 +118,7 @@ let sdkService;
 let sdkInitPromise = null;
 let displayEngine;
 let gpuEngine;
+let appSessionTimer;
 
 function getGpuEngine() {
   if (!gpuEngine) {
@@ -253,9 +324,45 @@ function createWindow() {
   });
   win.setMenuBarVisibility(false);
 
+  // Prevent untrusted popups or navigation away from the EmuDesk app shell
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    try {
+      const parsed = new URL(String(url || '').trim());
+      if (parsed.protocol === 'https:' && parsed.hostname) {
+        shell.openExternal(parsed.toString()).catch(() => {});
+      }
+    } catch {
+      // ignore invalid URLs
+    }
+    return { action: 'deny' };
+  });
+
+  win.webContents.on('will-navigate', (event, targetUrl) => {
+    const devOrigin = process.env.VITE_DEV_SERVER_URL
+      ? new URL(process.env.VITE_DEV_SERVER_URL).origin
+      : null;
+    try {
+      const parsed = new URL(targetUrl);
+      if (devOrigin && parsed.origin === devOrigin) return;
+      if (!devOrigin && parsed.protocol === 'file:') return;
+    } catch {
+      // block malformed navigation
+    }
+    event.preventDefault();
+  });
+
   win.once('ready-to-show', () => {
     win.show();
     win.focus();
+  });
+
+  win.webContents.on('did-finish-load', () => {
+    rendererReady = true;
+    if (pendingDeepLinkUrl) {
+      const queued = pendingDeepLinkUrl;
+      pendingDeepLinkUrl = null;
+      win.webContents.send('desk:auth-callback', queued);
+    }
   });
 
   if (process.env.VITE_DEV_SERVER_URL) {
@@ -1746,8 +1853,72 @@ ipcMain.handle('desk:user-remove', async (_event, email) => {
     gpuEngine: getGpuEngine(),
     getDisplayInfo: () => dispEngine.getInfo()
   });
+  ipcMain.handle('desk:get-app-timer', async () => {
+    return appSessionTimer
+      ? appSessionTimer.getState()
+      : { limitSeconds: DEFAULT_APP_SESSION_LIMIT_SECONDS, elapsedSeconds: 0, remainingSeconds: DEFAULT_APP_SESSION_LIMIT_SECONDS, expired: false };
+  });
+
+  ipcMain.handle('desk:set-app-timer-limit', async (_event, limitSeconds) => {
+    const allowedLimit =
+      Number(limitSeconds) === EXTENDED_APP_SESSION_LIMIT_SECONDS
+        ? EXTENDED_APP_SESSION_LIMIT_SECONDS
+        : DEFAULT_APP_SESSION_LIMIT_SECONDS;
+    if (!appSessionTimer) {
+      return {
+        limitSeconds: allowedLimit,
+        elapsedSeconds: 0,
+        remainingSeconds: allowedLimit,
+        expired: false
+      };
+    }
+    return appSessionTimer.setLimitSeconds(allowedLimit);
+  });
+
+  ipcMain.handle('desk:consume-auth-callback', async () => {
+    const url = pendingDeepLinkUrl;
+    pendingDeepLinkUrl = null;
+    return url || null;
+  });
+
+  ipcMain.handle('desk:open-external', async (_event, rawUrl) => {
+    if (typeof rawUrl !== 'string') return { ok: false, error: 'Invalid URL' };
+    try {
+      const parsed = new URL(rawUrl.trim());
+      if (parsed.protocol !== 'https:' || !parsed.hostname) {
+        return { ok: false, error: 'Only HTTPS URLs are permitted.' };
+      }
+      await shell.openExternal(parsed.toString());
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Invalid URL' };
+    }
+  });
+
   createWindow();
   dispEngine.attachWindow(win);
+
+  appSessionTimer = new AppSessionTimer({
+    limitSeconds: DEFAULT_APP_SESSION_LIMIT_SECONDS,
+    onTick: state => {
+      if (win && !win.isDestroyed()) {
+        win.webContents.send('desk:app-timer-tick', state);
+      }
+    },
+    onExpire: state => {
+      log('2-hour application session limit reached. Closing EmuDesk automatically.', 'warning');
+      if (win && !win.isDestroyed()) {
+        win.webContents.send('desk:app-timer-expired', state);
+      }
+      streamManager.stopAll().catch(() => {});
+      touchSessions.stopAll();
+      getVirtualEngineManager().stopAll().catch(() => {});
+      setTimeout(() => {
+        app.quit();
+      }, 3000);
+    },
+  });
+  appSessionTimer.start();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -1757,6 +1928,7 @@ ipcMain.handle('desk:user-remove', async (_event, email) => {
 });
 
 app.on('before-quit', () => {
+  appSessionTimer?.stop();
   streamManager.stopAll().catch(() => {});
   touchSessions.stopAll();
   getVirtualEngineManager().stopAll().catch(() => {});

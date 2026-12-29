@@ -3,108 +3,324 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#0b0f17" />
+  <meta name="theme-color" content="#050608" />
   <link rel="icon" type="image/png" href="./icon.png" />
-  <meta name="description" content="EmuDesk for Windows ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Android screen mirroring, audio forwarding, and configurable game controls." />
-  <title>EmuDesk ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Android Screen Mirroring &amp; Gaming</title>
+  <meta name="description" content="EmuDesk for Windows — Android screen mirroring, audio forwarding, and configurable game controls." />
+  <title>EmuDesk — Android Screen Mirroring &amp; Gaming</title>
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1185353442886394"
+       crossorigin="anonymous"></script>
   <style>
-    :root { color-scheme: dark; --bg:#0b0f17; --surface:#121824; --border:#1e293b; --text:#f8fafc; --muted:#94a3b8; --accent:#f8fafc; --accent-text:#0b0f17; --star:#fbbf24; }
-    * { box-sizing:border-box; margin:0; padding:0; }
-    body { background:var(--bg); color:var(--text); font:15px/1.65 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; -webkit-font-smoothing:antialiased; }
-    a { color:inherit; text-decoration:none; }
-    .wrap { width:min(820px,calc(100% - 40px)); margin:0 auto; }
-    header { display:flex; align-items:center; justify-content:space-between; padding:28px 0; border-bottom:1px solid var(--border); }
-    .brand { font-size:14px; font-weight:650; letter-spacing:.04em; text-transform:uppercase; }
-    nav { display:flex; gap:20px; font-size:13px; color:var(--muted); }
-    nav a:hover, footer a:hover { color:var(--text); }
-    .hero { padding:68px 0 48px; }
-    .version { font-size:12px; color:var(--muted); margin-bottom:14px; }
-    h1 { font-size:clamp(32px,5vw,46px); font-weight:680; line-height:1.13; letter-spacing:-.035em; margin-bottom:16px; }
-    .lead { color:var(--muted); font-size:16px; max-width:60ch; margin-bottom:28px; }
-    .actions { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
-    .btn { display:inline-flex; align-items:center; justify-content:center; padding:11px 18px; border-radius:8px; font-size:14px; font-weight:550; border:1px solid var(--border); cursor:pointer; }
-    .btn-primary { background:var(--accent); color:var(--accent-text); border-color:var(--accent); }
-    .btn-ghost { background:transparent; color:var(--text); }
-    .btn:disabled { opacity:.55; cursor:not-allowed; }
-    .stats-row { margin-top:20px; display:flex; flex-wrap:wrap; gap:18px; font-size:13px; color:var(--muted); }
-    .stats-row strong { color:var(--text); font-weight:650; }
-    .star-inline { color:var(--star); }
-    .meta { margin-top:12px; font-size:12px; color:var(--muted); }
-    .grid { border-top:1px solid var(--border); padding:38px 0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:24px; }
-    .item h2 { font-size:14px; font-weight:650; margin-bottom:6px; }
-    .item p { font-size:13px; color:var(--muted); }
-    .reviews-section { border-top:1px solid var(--border); padding:38px 0; }
-    .reviews-head { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:12px; margin-bottom:20px; }
-    .reviews-head h2 { font-size:18px; font-weight:650; }
-    .reviews-head span { font-size:13px; color:var(--muted); }
-    .review-form { border:1px solid var(--border); background:var(--surface); border-radius:10px; padding:18px; display:grid; gap:12px; margin-bottom:22px; }
-    .star-picker { display:flex; align-items:center; gap:6px; }
-    .star-btn { background:transparent; border:0; font-size:22px; line-height:1; color:#334155; cursor:pointer; padding:2px; transition:transform .1s ease, color .1s ease; }
-    .star-btn.active { color:var(--star); }
-    .star-btn:hover { transform:scale(1.1); }
-    .review-form input, .review-form textarea { width:100%; background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:7px; padding:10px 12px; font:14px/1.45 inherit; outline:none; }
-    .review-form input:focus, .review-form textarea:focus { border-color:#475569; }
-    .review-form textarea { min-height:82px; resize:vertical; }
-    .form-foot { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
-    .form-msg { font-size:12px; color:var(--muted); }
-    .review-list { display:grid; gap:12px; }
-    .review-card { border:1px solid var(--border); background:var(--surface); border-radius:10px; padding:15px 18px; }
-    .review-top { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:6px; }
-    .review-top strong { font-size:13.5px; }
-    .review-stars { color:var(--star); font-size:13px; letter-spacing:1px; }
-    .review-card p { font-size:13.5px; color:#cbd5e1; }
-    .review-date { margin-top:6px; font-size:11px; color:var(--muted); }
-    .note { border:1px solid var(--border); background:var(--surface); border-radius:10px; padding:18px 20px; margin:8px 0 48px; font-size:13px; color:var(--muted); }
-    .note strong { color:var(--text); }
-    footer { border-top:1px solid var(--border); padding:24px 0 36px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px; font-size:12px; color:var(--muted); }
-    @media(max-width:680px) { .hero { padding:48px 0 40px; } .grid { grid-template-columns:1fr; gap:18px; } }
+    :root {
+      color-scheme: dark;
+      --bg: #050608;
+      --bg-elevated: rgba(13, 15, 21, 0.64);
+      --glass-border: rgba(226, 232, 240, 0.16);
+      --glass-highlight: rgba(255, 255, 255, 0.08);
+      --silver: #f1f5f9;
+      --silver-muted: #cbd5e1;
+      --muted: #94a3b8;
+      --gold: #facc15;
+      --gold-deep: #eab308;
+      --gold-glow: rgba(250, 204, 21, 0.22);
+      --silver-glow: rgba(226, 232, 240, 0.14);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      background:
+        radial-gradient(900px 480px at 12% -6%, rgba(250, 204, 21, 0.16), transparent 62%),
+        radial-gradient(820px 520px at 88% 8%, rgba(226, 232, 240, 0.12), transparent 60%),
+        radial-gradient(700px 460px at 50% 100%, rgba(234, 179, 8, 0.08), transparent 65%),
+        var(--bg);
+      color: var(--silver);
+      font: 15px/1.65 "Segoe UI", Inter, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: inherit; text-decoration: none; }
+    .wrap { width: min(940px, calc(100% - 36px)); margin: 0 auto; }
+
+    .glass {
+      background: var(--bg-elevated);
+      backdrop-filter: blur(20px) saturate(145%);
+      -webkit-backdrop-filter: blur(20px) saturate(145%);
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), inset 0 1px 0 var(--glass-highlight);
+    }
+
+    header {
+      margin-top: 18px;
+      padding: 14px 20px;
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      position: sticky;
+      top: 14px;
+      z-index: 20;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--silver);
+    }
+
+    .brand img {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: 1px solid rgba(250, 204, 21, 0.35);
+    }
+
+    nav { display: flex; flex-wrap: wrap; gap: 18px; font-size: 13px; color: var(--silver-muted); }
+    nav a:hover, footer a:hover { color: var(--gold); }
+
+    .hero {
+      margin-top: 26px;
+      padding: 48px 36px;
+      border-radius: 22px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .version {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--gold);
+      background: rgba(250, 204, 21, 0.1);
+      border: 1px solid rgba(250, 204, 21, 0.28);
+      margin-bottom: 18px;
+    }
+
+    h1 {
+      font-size: clamp(32px, 5vw, 48px);
+      font-weight: 750;
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+      margin-bottom: 16px;
+      background: linear-gradient(135deg, #ffffff 0%, #e2e8f0 52%, #facc15 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .lead {
+      color: var(--silver-muted);
+      font-size: 16px;
+      max-width: 62ch;
+      margin-bottom: 28px;
+    }
+
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px 20px;
+      border-radius: 11px;
+      font-size: 14px;
+      font-weight: 600;
+      border: 1px solid var(--glass-border);
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:hover { transform: translateY(-1px); }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #fde047 0%, #facc15 55%, #eab308 100%);
+      color: #090a0d;
+      border-color: rgba(253, 224, 71, 0.7);
+      box-shadow: 0 10px 26px var(--gold-glow);
+    }
+
+    .btn-ghost {
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--silver);
+      border-color: rgba(226, 232, 240, 0.22);
+    }
+    .btn-ghost:hover { border-color: rgba(250, 204, 21, 0.45); color: #ffffff; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+
+    .stats-row {
+      margin-top: 22px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .stats-row strong { color: var(--silver); font-weight: 700; }
+    .star-inline { color: var(--gold); }
+    .meta { margin-top: 10px; font-size: 12.5px; color: var(--muted); }
+
+    .grid {
+      margin-top: 22px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .item {
+      padding: 22px;
+      border-radius: 18px;
+    }
+    .item h2 { font-size: 15px; font-weight: 650; color: var(--silver); margin-bottom: 6px; }
+    .item p { font-size: 13.5px; color: var(--muted); }
+
+    .note {
+      margin-top: 22px;
+      padding: 22px 24px;
+      border-radius: 18px;
+      font-size: 13.5px;
+      color: var(--silver-muted);
+    }
+    .note strong { color: var(--gold); }
+    .note ul { margin: 10px 0 0 18px; display: grid; gap: 7px; }
+
+    .reviews-section { margin-top: 28px; }
+    .reviews-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .reviews-head h2 { font-size: 19px; font-weight: 700; color: var(--silver); }
+    .reviews-head span { font-size: 13px; color: var(--muted); }
+
+    .review-form {
+      border-radius: 18px;
+      padding: 20px;
+      display: grid;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .star-picker { display: flex; align-items: center; gap: 6px; }
+    .star-btn {
+      background: transparent;
+      border: 0;
+      font-size: 22px;
+      line-height: 1;
+      color: #334155;
+      cursor: pointer;
+      padding: 2px;
+      transition: transform 0.1s ease, color 0.1s ease;
+    }
+    .star-btn.active { color: var(--gold); }
+    .star-btn:hover { transform: scale(1.12); }
+
+    .review-form input, .review-form textarea {
+      width: 100%;
+      background: rgba(5, 6, 8, 0.72);
+      color: var(--silver);
+      border: 1px solid rgba(226, 232, 240, 0.18);
+      border-radius: 10px;
+      padding: 11px 13px;
+      font: 14px/1.45 inherit;
+      outline: none;
+    }
+    .review-form input:focus, .review-form textarea:focus { border-color: rgba(250, 204, 21, 0.55); }
+    .review-form textarea { min-height: 84px; resize: vertical; }
+    .form-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .form-msg { font-size: 12px; color: var(--muted); }
+
+    .review-list { display: grid; gap: 12px; }
+    .review-card { border-radius: 16px; padding: 16px 20px; }
+    .review-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px; }
+    .review-top strong { font-size: 13.5px; color: var(--silver); }
+    .review-stars { color: var(--gold); font-size: 13px; letter-spacing: 1px; }
+    .review-card p { font-size: 13.5px; color: var(--silver-muted); }
+    .review-date { margin-top: 6px; font-size: 11px; color: var(--muted); }
+
+    footer {
+      margin: 28px 0 36px;
+      padding: 18px 22px;
+      border-radius: 16px;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    @media (max-width: 720px) {
+      .hero { padding: 32px 22px; }
+      .grid { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <header>
-      <a class="brand" href="#">EmuDesk</a>
+    <header class="glass">
+      <a class="brand" href="#">
+        <img src="./icon.png" alt="EmuDesk" />
+        EmuDesk
+      </a>
       <nav>
         <a href="./app.html">Web App</a>
         <a href="#reviews">Reviews</a>
-        <a href="https://github.com/mrchinnu1267-collab/EmuDesk/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://apps.microsoft.com/detail/9NDZ7GL76591" target="_blank" rel="noopener">Microsoft Store</a>
         <a href="https://github.com/mrchinnu1267-collab/EmuDesk" target="_blank" rel="noopener">GitHub</a>
       </nav>
     </header>
+
     <main>
-      <section class="hero">
-        <div class="version">EmuDesk &middot; Windows 10 / 11 (x64) &middot; v0.2.30 &middot; Built-in Offline SDK</div>
+      <section class="hero glass">
+        <div class="version">EmuDesk &middot; Windows 10 / 11 (x64) &middot; v0.2.31 &middot; 100% Free</div>
         <h1>Your Android screen, on your PC.</h1>
-        <p class="lead">Zero-setup Android debugging and screen mirroring with built-in ADB 37.0.3, Fastboot, and scrcpy 3.1. Mirror at 60&ndash;164 Hz, forward mobile audio, and play with keyboard &amp; mouse controls &mdash; completely offline.</p>
+        <p class="lead">
+          Run mobile games directly on your Android phone and mirror them to Windows with low-latency H.264 streaming, audio forwarding, and desktop keyboard &amp; mouse controls — even on non-RTX laptops.
+        </p>
         <div class="actions">
-          <a id="download-btn" class="btn btn-primary" href="https://github.com/mrchinnu1267-collab/EmuDesk/releases/download/v0.2.30/EmuDesk.Setup.0.2.30.exe" download>Download Installer (.exe)</a>
-          <a id="download-zip-btn" class="btn btn-ghost" href="https://github.com/mrchinnu1267-collab/EmuDesk/releases/download/v0.2.30/EmuDesk-0.2.30-win.zip" download>Portable ZIP (.zip)</a>
-          <a id="download-appx-btn" class="btn btn-ghost" href="https://apps.microsoft.com/detail/9NDZ7GL76591" target="_blank" rel="noopener">Microsoft Store (AppX)</a>
-          <a class="btn btn-ghost" href="https://github.com/mrchinnu1267-collab/EmuDesk/releases/download/v0.2.30/SHA256SUMS.txt" target="_blank" rel="noopener">SHA256SUMS.txt</a>
+          <a id="download-appx-btn" class="btn btn-primary" href="https://apps.microsoft.com/detail/9NDZ7GL76591" target="_blank" rel="noopener">Get from Microsoft Store</a>
           <a class="btn btn-ghost" href="./app.html">Launch Web App</a>
         </div>
         <div class="stats-row">
-          <span>Downloads: <strong id="download-count">&mdash;</strong></span>
+          <span>Installs: <strong id="download-count">&mdash;</strong></span>
           <span>Rating: <span class="star-inline">&#9733;</span> <strong id="avg-rating">&mdash;</strong> (<span id="review-count">0</span> reviews)</span>
         </div>
-        <p class="meta">Windows 10 / 11 (x64) &middot; No Android Studio, separate ADB, or manual PATH setup required. Authoritative release hosted on GitHub Releases.</p>
+        <p class="meta">Windows 10 / 11 (x64) &middot; Built-in offline ADB &amp; scrcpy &middot; No Android Studio or manual PATH setup required.</p>
       </section>
 
       <section class="grid">
-        <div class="item"><h2>Zero-setup offline SDK</h2><p>Includes checksum-verified Android Platform-Tools 37.0.3 (ADB &amp; Fastboot), scrcpy 3.1, and runtime DLLs out of the box.</p></div>
-        <div class="item"><h2>Screen mirroring</h2><p>View and control a connected Android phone at up to 164 Hz with H.264 decoding, Sound Booster audio, Large Screen, and Fullscreen modes.</p></div>
-        <div class="item"><h2>Game controls &amp; SDK Center</h2><p>Configure keyboard/mouse HUD mappings, verify or repair SDK binaries offline, and inspect device/hardware compatibility.</p></div>
+        <div class="item glass">
+          <h2>Zero-setup offline SDK</h2>
+          <p>Includes checksum-verified Android Platform-Tools (ADB &amp; Fastboot), scrcpy, and runtime DLLs out of the box.</p>
+        </div>
+        <div class="item glass">
+          <h2>Low-latency screen mirroring</h2>
+          <p>Mirror and control your connected Android phone with H.264 decoding, Sound Booster audio, Large Screen, and Fullscreen modes.</p>
+        </div>
+        <div class="item glass">
+          <h2>Desktop game controls</h2>
+          <p>Configure WASD joystick, Free Look camera panning, and custom HUD keymaps without subscriptions or paywalls.</p>
+        </div>
       </section>
 
-      <section class="note" style="margin-bottom:28px;">
-        <strong>Release v0.2.30 &mdash; Installation, System Requirements &amp; Checksums:</strong>
-        <ul style="margin:10px 0 0 18px; display:grid; gap:6px;">
-          <li><strong>Quick install:</strong> Download <code>EmuDesk Setup 0.2.30.exe</code>, run the installer, connect your Android phone via USB with <em>USB Debugging</em> enabled, and click <strong>Start mirroring</strong>.</li>
+      <section class="note glass">
+        <strong>Installation &amp; System Requirements (v0.2.31)</strong>
+        <ul>
+          <li><strong>Official Microsoft Store Distribution:</strong> Install the Microsoft-signed EmuDesk package directly from the <a href="https://apps.microsoft.com/detail/9NDZ7GL76591" target="_blank" rel="noopener" style="text-decoration:underline; color:var(--silver);">Microsoft Store</a>, or open the zero-install <a href="./app.html" style="text-decoration:underline; color:var(--silver);">Web App</a> in Chrome or Edge.</li>
           <li><strong>System requirements:</strong> Windows 10 or Windows 11 (x64), 4 GB RAM minimum (8 GB+ recommended for optional virtual devices), 350 MB free disk space, USB 2.0/3.0 port.</li>
-          <li><strong>Release notes (v0.2.30):</strong> Added Day Mode (White, Black &amp; Yellow) and Night Mode (Dark, Purple, Yellow &amp; White) theme switcher, plus a startup Quick Start mobile USB debugging guide across both desktop and web workspaces.</li>
-          <li><strong>SHA-256 (<code>EmuDesk Setup 0.2.30.exe</code>):</strong> <code>89a3507c951c49b169737ed24029bc7fa014b3277eb73acaedccf7837becb2ea</code></li>
-          <li><strong>SHA-256 (<code>EmuDesk-0.2.30-win.zip</code>):</strong> <code>6e1262999c19c705b22557eeea34b48e49c458389eec6d91b89ec946049a9bd2</code></li>
-          <li><strong>AppX / Store note:</strong> Direct sideloading of an unsigned <code>.appx</code> fails with Windows error <code>0x800B010A</code>; use <strong>Download Installer (.exe)</strong> or <strong>Portable ZIP (.zip)</strong> for direct installation, or install the Microsoft-signed AppX from the <strong>Microsoft Store</strong>.</li>
+          <li><strong>Quick start:</strong> Enable <em>USB Debugging</em> on your Android device, connect via USB cable, and click <strong>Start mirroring</strong>.</li>
         </ul>
       </section>
 
@@ -114,13 +330,13 @@
           <span id="rating-summary">Be the first to rate EmuDesk</span>
         </div>
 
-        <form id="review-form" class="review-form">
+        <form id="review-form" class="review-form glass">
           <div class="star-picker" role="radiogroup" aria-label="Rating out of 5 stars">
-            <button type="button" class="star-btn active" data-star="1" aria-label="1 star">ÃƒÆ’Ã‚Â¢Ãƒâ€¹Ã…â€œÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦</button>
-            <button type="button" class="star-btn active" data-star="2" aria-label="2 stars">ÃƒÆ’Ã‚Â¢Ãƒâ€¹Ã…â€œÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦</button>
-            <button type="button" class="star-btn active" data-star="3" aria-label="3 stars">ÃƒÆ’Ã‚Â¢Ãƒâ€¹Ã…â€œÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦</button>
-            <button type="button" class="star-btn active" data-star="4" aria-label="4 stars">ÃƒÆ’Ã‚Â¢Ãƒâ€¹Ã…â€œÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦</button>
-            <button type="button" class="star-btn active" data-star="5" aria-label="5 stars">ÃƒÆ’Ã‚Â¢Ãƒâ€¹Ã…â€œÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦</button>
+            <button type="button" class="star-btn active" data-star="1" aria-label="1 star">&#9733;</button>
+            <button type="button" class="star-btn active" data-star="2" aria-label="2 stars">&#9733;</button>
+            <button type="button" class="star-btn active" data-star="3" aria-label="3 stars">&#9733;</button>
+            <button type="button" class="star-btn active" data-star="4" aria-label="4 stars">&#9733;</button>
+            <button type="button" class="star-btn active" data-star="5" aria-label="5 stars">&#9733;</button>
             <span id="selected-stars-label" class="form-msg" style="margin-left:8px;">5 / 5 stars</span>
           </div>
           <input id="review-name" type="text" maxlength="40" placeholder="Your name" required />
@@ -133,20 +349,14 @@
 
         <div id="review-list" class="review-list"></div>
       </section>
-
-      <section class="note">
-        <strong>Windows Defender, SmartScreen &amp; Smart App Control:</strong>
-        <ul style="margin:8px 0 0 18px; display:grid; gap:6px;">
-          <li><strong>Unsigned release notice:</strong> Current GitHub release binaries are unsigned while Microsoft Store certification is in progress. Always verify the file's SHA-256 hash against <a href="https://github.com/mrchinnu1267-collab/EmuDesk/releases/tag/v0.2.30" target="_blank" rel="noopener" style="text-decoration:underline; color:var(--text);">SHA256SUMS.txt</a> before running.</li>
-          <li><strong>Windows Defender SmartScreen:</strong> If SmartScreen shows <em>"Windows protected your PC"</em> on the <code>.exe</code> installer after you verify the checksum, click <strong>More info</strong> ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ <strong>Run anyway</strong>.</li>
-          <li><strong>Windows 11 Smart App Control:</strong> When Smart App Control is active, Windows blocks unsigned <code>.exe</code> installers and unsigned <code>.appx</code> packages. EmuDesk runs when Smart App Control is off (or once installed from the Microsoft Store after certification completes).</li>
-          <li><strong>Prerequisites:</strong> Zero external prerequisites &mdash; Android Platform-Tools (ADB/Fastboot) and scrcpy are bundled inside the installer.</li>
-        </ul>
-      </section>
     </main>
-    <footer>
-      <span>EmuDesk &middot; Chinnu Technologies &middot; v0.2.30</span>
-      <a href="https://github.com/mrchinnu1267-collab/EmuDesk" target="_blank" rel="noopener">GitHub repository</a>
+
+    <footer class="glass">
+      <span>EmuDesk &middot; Chinnu Technologies &middot; v0.2.31</span>
+      <div style="display:flex; gap:16px; flex-wrap:wrap;">
+        <a href="./privacy.html">Privacy Policy</a>
+        <a href="https://github.com/mrchinnu1267-collab/EmuDesk" target="_blank" rel="noopener">GitHub repository</a>
+      </div>
     </footer>
   </div>
 
@@ -184,7 +394,7 @@
       const count = Number(data.reviewCount || 0);
       const avg = Number(data.averageRating || 0);
       countEl.textContent = String(count);
-      avgEl.textContent = count > 0 ? avg.toFixed(1) : 'ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â';
+      avgEl.textContent = count > 0 ? avg.toFixed(1) : '—';
       summaryEl.textContent = count > 0
         ? `${avg.toFixed(1)} out of 5 stars from ${count} review${count === 1 ? '' : 's'}`
         : 'Be the first to rate EmuDesk';
@@ -192,10 +402,10 @@
       const reviews = Array.isArray(data.reviews) ? data.reviews : [];
       listEl.innerHTML = reviews.length
         ? reviews.map(r => {
-            const stars = 'ÃƒÆ’Ã‚Â¢Ãƒâ€¹Ã…â€œÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦'.repeat(r.rating) + 'ÃƒÆ’Ã‚Â¢Ãƒâ€¹Ã…â€œÃƒÂ¢Ã¢â€šÂ¬Ã‚Â '.repeat(5 - r.rating);
+            const stars = '★'.repeat(r.rating) + '☆'.repeat(5 - r.rating);
             const date = r.created_at ? new Date(r.created_at).toLocaleDateString() : '';
             return `
-              <article class="review-card">
+              <article class="review-card glass">
                 <div class="review-top">
                   <strong>${escapeHtml(r.name)}</strong>
                   <span class="review-stars" aria-label="${r.rating} out of 5 stars">${stars}</span>
@@ -224,7 +434,6 @@
         .catch(() => {});
     }
 
-    document.getElementById('download-btn').addEventListener('click', trackDownload);
     document.getElementById('download-appx-btn').addEventListener('click', trackDownload);
 
     document.getElementById('review-form').addEventListener('submit', async event => {
@@ -248,9 +457,9 @@
         document.getElementById('review-name').value = '';
         document.getElementById('review-comment').value = '';
         renderStars(5);
-        msgEl.textContent = 'Thank you for your review!';
+        msgEl.textContent = 'Thank you! Review published.';
       } catch (err) {
-        msgEl.textContent = err.message || 'Failed to submit review.';
+        msgEl.textContent = err?.message || 'Could not submit review.';
       } finally {
         submitBtn.disabled = false;
       }
@@ -258,23 +467,3 @@
   </script>
 </body>
 </html>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

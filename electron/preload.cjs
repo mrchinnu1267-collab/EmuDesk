@@ -290,6 +290,36 @@ contextBridge.exposeInMainWorld('androidDesk', {
       ipcRenderer.invoke('desk:virtual-open-playstore', instanceId)
   },
 
+  // SAFE EXTERNAL URL NAVIGATION (HTTPS ONLY) & AUTH DEEP-LINK CALLBACK
+  openExternal: url => ipcRenderer.invoke('desk:open-external', url),
+  getAppTimer: () => ipcRenderer.invoke('desk:get-app-timer'),
+  setAppTimerLimit: limitSeconds => ipcRenderer.invoke('desk:set-app-timer-limit', limitSeconds),
+  onAppTimerTick: callback => {
+    if (typeof callback !== 'function') {
+      throw new TypeError('onAppTimerTick requires a callback function.');
+    }
+    const listener = (_event, state) => callback(state);
+    ipcRenderer.on('desk:app-timer-tick', listener);
+    return () => ipcRenderer.removeListener('desk:app-timer-tick', listener);
+  },
+  onAppTimerExpired: callback => {
+    if (typeof callback !== 'function') {
+      throw new TypeError('onAppTimerExpired requires a callback function.');
+    }
+    const listener = (_event, state) => callback(state);
+    ipcRenderer.on('desk:app-timer-expired', listener);
+    return () => ipcRenderer.removeListener('desk:app-timer-expired', listener);
+  },
+  consumePendingAuthCallback: () => ipcRenderer.invoke('desk:consume-auth-callback'),
+  onAuthCallback: callback => {
+    if (typeof callback !== 'function') {
+      throw new TypeError('onAuthCallback requires a callback function.');
+    }
+    const listener = (_event, url) => callback(url);
+    ipcRenderer.on('desk:auth-callback', listener);
+    return () => ipcRenderer.removeListener('desk:auth-callback', listener);
+  },
+
   // ACTIVITY LOG
   onLog: callback => {
     if (typeof callback !== 'function') {

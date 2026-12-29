@@ -3,13 +3,14 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   Activity, AlertCircle, AppWindow, ArrowDownToLine, ChevronRight,
-  CircleHelp, Cpu, Download, FolderOpen, Gamepad2, HardDrive, LayoutGrid,
+  CircleHelp, Cpu, Crown, Download, FolderOpen, Gamepad2, HardDrive, Info, LayoutGrid,
   Layers3, LogOut, Maximize2, Minimize2, Monitor, Moon, Play, Plus, RefreshCw, Search, Settings2,
-  Smartphone, Square, Sun, Terminal, Volume2, VolumeX, Wifi, X
+  Smartphone, Square, Sun, Terminal, Volume2, VolumeX, Wifi, X, Zap
 } from 'lucide-react';
 import './styles.css';
 import './dark-theme.css';
 import LoginPage from './components/LoginPage.jsx';
+import UpgradePage from './components/UpgradePage.jsx';
 import MirrorKeymapOverlay from './components/MirrorKeymapOverlay.jsx';
 import GameControlsPanel from './components/GameControlsPanel.jsx';
 import PerformancePanel from './components/PerformancePanel.jsx';
@@ -17,6 +18,18 @@ import AndroidSdkCenterPanel from './components/AndroidSdkCenterPanel.jsx';
 import BuiltInEmulatorPanel from './components/BuiltInEmulatorPanel.jsx';
 import StreamCanvas from './components/StreamCanvas.jsx';
 import VirtualAndroidPage from './virtual/VirtualAndroidPage.jsx';
+import AdContainer from './components/monetization/AdContainer.jsx';
+import SponsorBanner from './components/monetization/SponsorBanner.jsx';
+import MonetizationSettingsPanel from './components/monetization/MonetizationSettingsPanel.jsx';
+import { useAuth } from './hooks/useAuth.js';
+import { AD_PLACEMENTS } from './services/monetization/ad-config.js';
+import { loadMonetizationPrefs, saveMonetizationPrefs } from './services/monetization/feature-flags.js';
+import {
+  getStreamBitRateForResolution,
+  loadSuperFastPref,
+  resolvePremiumFeatures,
+  saveSuperFastPref,
+} from './services/premium/premium-config.js';
 import { StreamAudioEngine } from './audio/StreamAudioEngine.js';
 import { createBlankProfile, createControl } from './keymap/presets.js';
 import { ANDROID_KEYCODE_MAP, getAndroidMetaState } from './keymap/androidKeycodes.js';
@@ -124,6 +137,10 @@ function App() {
   });
   const [legacyFallback, setLegacyFallback] = useState(false);
   const [showConnectNote, setShowConnectNote] = useState(true);
+  const [monetizationPrefs, setMonetizationPrefs] = useState(() => loadMonetizationPrefs());
+  const updateMonetizationPrefs = useCallback(next => {
+    setMonetizationPrefs(saveMonetizationPrefs(next));
+  }, []);
   const [themeMode, setThemeMode] = useState(() => {
     try {
       const saved = localStorage.getItem('desk.themeMode');
@@ -183,12 +200,67 @@ function App() {
   const [updatingApp, setUpdatingApp] = useState(false);
   const [activePage, setActivePage] = useState('overview');
 
-  // LOCAL EMAIL ACCOUNT
-  const [userState, setUserState] = useState({ activeUser: null, accounts: [] });
-  const [authLoaded, setAuthLoaded] = useState(false);
+  // WHOLE-APP 2-HOUR SESSION TIMER
+  const [appTimer, setAppTimer] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    window.androidDesk?.getAppTimer?.()
+      .then(st => {
+        if (active && st && typeof st.remainingSeconds === 'number') setAppTimer(st);
+      })
+      .catch(() => {});
+
+    const unsubTick = window.androidDesk?.onAppTimerTick?.(st => {
+      if (active && st && typeof st.remainingSeconds === 'number') setAppTimer(st);
+    });
+    const unsubExp = window.androidDesk?.onAppTimerExpired?.(st => {
+      if (active) setAppTimer(st ? { ...st, expired: true, remainingSeconds: 0 } : { limitSeconds: 7200, elapsedSeconds: 7200, remainingSeconds: 0, expired: true });
+    });
+    return () => {
+      active = false;
+      unsubTick?.();
+      unsubExp?.();
+    };
+  }, []);
+
+  const formatTimer = secs => {
+    const s = Math.max(0, Math.floor(Number(secs) || 0));
+    const hrs = String(Math.floor(s / 3600)).padStart(2, '0');
+    const mins = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+    const rem = String(s % 60).padStart(2, '0');
+    return `${hrs}:${mins}:${rem}`;
+  };
+
+  // SUPABASE AUTHENTICATION (SINGLE SOURCE OF TRUTH)
+  const auth = useAuth();
+  const [superFastEnabled, setSuperFastEnabled] = useState(() => loadSuperFastPref());
+  const handleToggleSuperFast = useCallback(next => {
+    setSuperFastEnabled(saveSuperFastPref(next));
+  }, []);
+  const premiumFeatures = resolvePremiumFeatures(auth.entitlement, superFastEnabled);
+  const isPremium = premiumFeatures.isPremium;
+  const superFastActive = premiumFeatures.superFastActive;
+  const effectiveAdsEnabled = !premiumFeatures.adsless && monetizationPrefs.adsEnabled;
+  const prevPremiumRef = useRef(isPremium);
+
+  useEffect(() => {
+    if (!prevPremiumRef.current && isPremium) {
+      setNotice('Payment detected! EmuDesk Premium (Adsless, 6-hour limit, Super Fast) is now active.');
+    }
+    prevPremiumRef.current = isPremium;
+  }, [isPremium]);
+
+  useEffect(() => {
+    window.androidDesk?.setAppTimerLimit?.(premiumFeatures.sessionLimitSeconds)
+      .then(st => {
+        if (st && typeof st.remainingSeconds === 'number') setAppTimer(st);
+      })
+      .catch(() => {});
+  }, [premiumFeatures.sessionLimitSeconds]);
+
+  const [legacyAccounts, setLegacyAccounts] = useState([]);
   const [showLogin, setShowLogin] = useState(false);
-  const [authBusy, setAuthBusy] = useState(false);
-  const [authError, setAuthError] = useState('');
 
   // BUILT-IN ANDROID SDK CENTER
   const [sdkStatus, setSdkStatus] = useState(null);
@@ -254,235 +326,47 @@ function App() {
     }
   }, []);
 
+  // Load legacy local accounts purely as a non-authoritative migration hint (never deleted or used for auth)
   useEffect(() => {
     let active = true;
-    const loadUser = async () => {
+    const loadLegacyHint = async () => {
       try {
         if (window.androidDesk?.userGetState) {
           const state = await window.androidDesk.userGetState();
-          if (!active) return;
-          setUserState(state || { activeUser: null, accounts: [] });
-          if (state?.activeUser) {
-            applyUserPreferences(state.activeUser);
-            setShowLogin(false);
-          } else {
-            setShowLogin(true);
-          }
-        } else {
-          const raw = localStorage.getItem('desk.localUsers');
-          const parsed = raw ? JSON.parse(raw) : { activeUser: null, accounts: [] };
-          if (!active) return;
-          setUserState(parsed);
-          if (parsed?.activeUser) {
-            applyUserPreferences(parsed.activeUser);
-            setShowLogin(false);
-          } else {
-            setShowLogin(true);
+          if (active && Array.isArray(state?.accounts)) {
+            setLegacyAccounts(state.accounts.map(a => ({ email: a.email, name: a.name, data: a.data })));
           }
         }
       } catch {
-        if (active) setShowLogin(true);
-      } finally {
-        if (active) setAuthLoaded(true);
+        // ignore
       }
     };
-    loadUser();
+    loadLegacyHint();
     return () => { active = false; };
-  }, [applyUserPreferences]);
+  }, []);
 
-  const handleUserRegister = useCallback(async (email, password, name) => {
-    setAuthBusy(true);
-    setAuthError('');
-    try {
-      let nextState;
-      if (window.androidDesk?.userRegister) {
-        nextState = await window.androidDesk.userRegister(email, password, name);
-      } else {
-        const normalized = String(email || '').trim().toLowerCase();
-        if (userState.accounts.some(a => a.email === normalized)) {
-          throw new Error('An account with this email already exists. Please sign in.');
-        }
-        const now = new Date().toISOString();
-        const account = {
-          email: normalized,
-          name: name || normalized.split('@')[0],
-          password,
-          createdAt: now,
-          lastLoginAt: now,
-          data: {}
-        };
-        const accounts = [account, ...userState.accounts];
-        nextState = { activeUser: account, accounts };
-        localStorage.setItem('desk.localUsers', JSON.stringify(nextState));
-      }
-      setUserState(nextState);
-      if (nextState?.activeUser) {
-        applyUserPreferences(nextState.activeUser);
-      }
+  // Show login/recovery screen when unauthenticated on startup or when PASSWORD_RECOVERY triggers
+  useEffect(() => {
+    if (!auth.authLoaded) return;
+    if (auth.passwordRecoveryMode) {
+      setShowLogin(true);
+      return;
+    }
+    if (auth.userId) {
       setShowLogin(false);
-    } catch (error) {
-      setAuthError(error?.message || 'Could not create account.');
-    } finally {
-      setAuthBusy(false);
+      // Recover non-sensitive local preferences if a matching legacy record exists (strictly post-verification)
+      const userEmail = String(auth.user?.email || '').toLowerCase();
+      const legacy = legacyAccounts.find(a => String(a.email || '').toLowerCase() === userEmail);
+      if (legacy) applyUserPreferences(legacy);
+    } else if (auth.configured) {
+      setShowLogin(true);
     }
-  }, [applyUserPreferences, userState.accounts]);
-
-  const handleUserLogin = useCallback(async (email, password) => {
-    setAuthBusy(true);
-    setAuthError('');
-    try {
-      let nextState;
-      if (window.androidDesk?.userLogin) {
-        nextState = await window.androidDesk.userLogin(email, password);
-      } else {
-        const normalized = String(email || '').trim().toLowerCase();
-        const existing = userState.accounts.find(a => a.email === normalized);
-        if (!existing) {
-          throw new Error('No account found for this email. Please create an account first.');
-        }
-        if (existing.password !== password) {
-          throw new Error('Incorrect email or password.');
-        }
-        const updated = { ...existing, lastLoginAt: new Date().toISOString() };
-        const accounts = [updated, ...userState.accounts.filter(a => a.email !== normalized)];
-        nextState = { activeUser: updated, accounts };
-        localStorage.setItem('desk.localUsers', JSON.stringify(nextState));
-      }
-      setUserState(nextState);
-      if (nextState?.activeUser) {
-        applyUserPreferences(nextState.activeUser);
-      }
-      setShowLogin(false);
-    } catch (error) {
-      setAuthError(error?.message || 'Could not sign in.');
-    } finally {
-      setAuthBusy(false);
-    }
-  }, [applyUserPreferences, userState.accounts]);
-
-  const handleRequestOtp = useCallback(async email => {
-    setAuthBusy(true);
-    setAuthError('');
-    try {
-      if (window.androidDesk?.userRequestOtp) {
-        return await window.androidDesk.userRequestOtp(email);
-      }
-      const normalized = String(email || '').trim().toLowerCase();
-      const existing = userState.accounts.find(a => a.email === normalized);
-      if (!existing) {
-        throw new Error('No account found for this email.');
-      }
-      const otp = String(Math.floor(100000 + Math.random() * 900000));
-      const accounts = userState.accounts.map(a =>
-        a.email === normalized ? { ...a, resetOtp: otp, resetOtpExpiresAt: Date.now() + 600000 } : a
-      );
-      const nextState = { activeUser: userState.activeUser, accounts };
-      localStorage.setItem('desk.localUsers', JSON.stringify(nextState));
-      setUserState(nextState);
-      return { email: normalized, otp };
-    } catch (error) {
-      setAuthError(error?.message || 'Could not generate OTP.');
-      return null;
-    } finally {
-      setAuthBusy(false);
-    }
-  }, [userState.accounts, userState.activeUser]);
-
-  const handleResetPassword = useCallback(async (email, otp, newPassword) => {
-    setAuthBusy(true);
-    setAuthError('');
-    try {
-      let nextState;
-      if (window.androidDesk?.userResetPassword) {
-        nextState = await window.androidDesk.userResetPassword(email, otp, newPassword);
-      } else {
-        const normalized = String(email || '').trim().toLowerCase();
-        const existing = userState.accounts.find(a => a.email === normalized);
-        if (!existing) throw new Error('No account found for this email.');
-        if (existing.resetOtp !== String(otp || '').trim()) throw new Error('Invalid OTP code.');
-        const updated = {
-          ...existing,
-          password: newPassword,
-          resetOtp: undefined,
-          resetOtpExpiresAt: undefined,
-          lastLoginAt: new Date().toISOString()
-        };
-        const accounts = [updated, ...userState.accounts.filter(a => a.email !== normalized)];
-        nextState = { activeUser: updated, accounts };
-        localStorage.setItem('desk.localUsers', JSON.stringify(nextState));
-      }
-      setUserState(nextState);
-      if (nextState?.activeUser) {
-        applyUserPreferences(nextState.activeUser);
-      }
-      setShowLogin(false);
-    } catch (error) {
-      setAuthError(error?.message || 'Could not reset password.');
-    } finally {
-      setAuthBusy(false);
-    }
-  }, [applyUserPreferences, userState.accounts]);
+  }, [auth.authLoaded, auth.userId, auth.user?.email, auth.passwordRecoveryMode, auth.configured, legacyAccounts, applyUserPreferences]);
 
   const handleUserLogout = useCallback(async () => {
-    setAuthBusy(true);
-    try {
-      if (window.androidDesk?.userLogout) {
-        const nextState = await window.androidDesk.userLogout();
-        setUserState(nextState);
-      } else {
-        const nextState = { activeUser: null, accounts: userState.accounts };
-        localStorage.setItem('desk.localUsers', JSON.stringify(nextState));
-        setUserState(nextState);
-      }
-      setShowLogin(true);
-    } finally {
-      setAuthBusy(false);
-    }
-  }, [userState.accounts]);
-
-  const handleRemoveAccount = useCallback(async email => {
-    setAuthBusy(true);
-    try {
-      if (window.androidDesk?.userRemove) {
-        const nextState = await window.androidDesk.userRemove(email);
-        setUserState(nextState);
-      } else {
-        const accounts = userState.accounts.filter(a => a.email !== email);
-        const activeUser = userState.activeUser?.email === email ? null : userState.activeUser;
-        const nextState = { activeUser, accounts };
-        localStorage.setItem('desk.localUsers', JSON.stringify(nextState));
-        setUserState(nextState);
-      }
-    } finally {
-      setAuthBusy(false);
-    }
-  }, [userState.accounts, userState.activeUser]);
-
-  useEffect(() => {
-    const email = userState.activeUser?.email;
-    if (!email) return;
-    const payload = {
-      hudOpacity: overlayOpacity,
-      hudScale,
-      audioMuted,
-      audioBoost,
-      activeProfileId
-    };
-    const timer = setTimeout(() => {
-      if (window.androidDesk?.userSaveData) {
-        window.androidDesk.userSaveData(email, payload).catch(() => {});
-      } else {
-        try {
-          const accounts = userState.accounts.map(a =>
-            a.email === email ? { ...a, data: { ...(a.data || {}), ...payload } } : a
-          );
-          const activeUser = { ...userState.activeUser, data: { ...(userState.activeUser.data || {}), ...payload } };
-          localStorage.setItem('desk.localUsers', JSON.stringify({ activeUser, accounts }));
-        } catch { /* ignore */ }
-      }
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [userState.activeUser?.email, overlayOpacity, hudScale, audioMuted, audioBoost, activeProfileId]);
+    await auth.logout();
+    setShowLogin(true);
+  }, [auth]);
 
   useEffect(() => {
     try { localStorage.setItem('desk.audioMuted', String(audioMuted)); } catch { /* ignore */ }
@@ -945,12 +829,10 @@ function App() {
 
     const startTimer = setTimeout(async () => {
       if (!active) return;
-      const streamBitRate =
-        streamResolution === 960
-          ? 6_000_000
-          : streamResolution === 1280
-            ? 8_000_000
-            : 12_000_000;
+      const effectiveFps = superFastActive
+        ? Math.max(mirrorFps, premiumFeatures.streamProfile.minFps)
+        : mirrorFps;
+      const streamBitRate = getStreamBitRateForResolution(streamResolution, premiumFeatures);
 
       if (isVirt) {
         const virt = window.androidDesk.virtual;
@@ -980,15 +862,15 @@ function App() {
           }
           if (!active) return;
           const h264Res = await virt.h264Start?.(virtId, {
-            maxFps: mirrorFps,
+            maxFps: effectiveFps,
             maxSize: streamResolution,
             bitRate: streamBitRate
           }).catch(() => ({ started: false }));
 
           if (!h264Res?.started) {
-            await virt.frameStart?.(virtId, { maxFps: Math.min(60, mirrorFps), width: 0, height: 0 });
+            await virt.frameStart?.(virtId, { maxFps: superFastActive ? premiumFeatures.streamProfile.virtualFrameFps : Math.min(60, effectiveFps), width: 0, height: 0 });
           } else {
-            await virt.frameStart?.(virtId, { maxFps: 30, width: 0, height: 0 }).catch(() => {});
+            await virt.frameStart?.(virtId, { maxFps: premiumFeatures.streamProfile.virtualFrameFps, width: 0, height: 0 }).catch(() => {});
           }
           await virt.audioStart?.(virtId, {}).catch(() => {});
 
@@ -1010,7 +892,7 @@ function App() {
 
       window.androidDesk
         .startStream(selectedSerial, {
-          maxFps: mirrorFps,
+          maxFps: effectiveFps,
           maxSize: streamResolution,
           bitRate: streamBitRate,
           audio: true
@@ -1057,7 +939,7 @@ function App() {
         }
       }
     };
-  }, [mirroring, selectedSerial, mirrorFps, streamResolution]);
+  }, [mirroring, selectedSerial, mirrorFps, streamResolution, superFastActive]);
 
   // ==========================================
   // MOUSE COORDINATE CONVERSION
@@ -1381,9 +1263,14 @@ function App() {
     setScrcpyBusy(true);
     setNotice('');
     try {
-      await window.androidDesk.startScrcpy(serial, { maxFps: mirrorFps });
+      const effectiveFps = superFastActive ? Math.max(mirrorFps, 164) : mirrorFps;
+      const effectiveBitRate = superFastActive ? 24_000_000 : undefined;
+      await window.androidDesk.startScrcpy(serial, {
+        maxFps: effectiveFps,
+        ...(effectiveBitRate ? { bitRate: effectiveBitRate } : {})
+      });
       setScrcpySerial(serial);
-      setNotice(`scrcpy opened for ${serial} (${mirrorFps} FPS cap).`);
+      setNotice(`scrcpy opened for ${serial} (${effectiveFps} FPS cap${superFastActive ? ' · Super Fast' : ''}).`);
     } catch (error) {
       setNotice(error.message || 'Could not start scrcpy.');
     } finally {
@@ -1744,24 +1631,80 @@ function App() {
   // UI
   // ==========================================
 
-  if (authLoaded && showLogin) {
+  const handleSupabaseLogin = useCallback(async ({ email, password }) => {
+    const res = await auth.login({ email, password });
+    if (res?.session?.user?.id) {
+      setShowLogin(false);
+    }
+    return res;
+  }, [auth]);
+
+  if (!auth.authLoaded) {
+    return (
+      <div className="login-shell">
+        <div className="login-card" style={{ textAlign: 'center' }}>
+          <div className="login-brand" style={{ justifyContent: 'center' }}>
+            <div className="brand-mark"><Layers3 size={18} /></div>
+            <div>
+              <strong>EmuDesk</strong>
+              <span>RESTORING SESSION</span>
+            </div>
+          </div>
+          <p className="login-subtitle">Checking authentication state…</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (showLogin) {
     return (
       <LoginPage
-        accounts={userState.accounts}
-        onLogin={handleUserLogin}
-        onRegister={handleUserRegister}
-        onRequestOtp={handleRequestOtp}
-        onResetPassword={handleResetPassword}
-        onRemoveAccount={handleRemoveAccount}
+        legacyAccounts={legacyAccounts}
+        onLogin={handleSupabaseLogin}
+        onRegister={auth.register}
+        onResendVerification={auth.resendVerification}
+        onForgotPassword={auth.forgotPassword}
+        onResetPassword={auth.resetPassword}
         onSkip={() => setShowLogin(false)}
-        busy={authBusy}
-        error={authError}
+        busy={auth.authBusy}
+        error={auth.authError}
+        notice={auth.authNotice}
+        pendingVerificationEmail={auth.pendingVerificationEmail}
+        passwordRecoveryMode={auth.passwordRecoveryMode}
       />
     );
   }
 
   return (
     <>
+      {appTimer?.expired && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 10000,
+            background: 'rgba(9, 9, 11, 0.86)',
+            backdropFilter: 'blur(8px)',
+            display: 'grid',
+            placeItems: 'center',
+            padding: 20
+          }}
+        >
+          <div
+            className="panel"
+            style={{ width: '100%', maxWidth: 440, textAlign: 'center', padding: 24, display: 'grid', gap: 10 }}
+          >
+            <h2 style={{ margin: 0 }}>
+              {(appTimer.limitSeconds || 7200) >= 21600 ? '6-Hour Session Limit Reached' : '2-Hour Session Limit Reached'}
+            </h2>
+            <p style={{ margin: 0, fontSize: 13, opacity: 0.85 }}>
+              {(appTimer.limitSeconds || 7200) >= 21600
+                ? 'EmuDesk has reached its 6-hour Premium application time limit and is closing automatically.'
+                : 'EmuDesk has reached its 2-hour application time limit and is closing automatically.'}
+            </p>
+          </div>
+        </div>
+      )}
       {showConnectNote && (
         <div
           style={{
@@ -1944,6 +1887,29 @@ function App() {
           {activePage === 'performance' && <span className="nav-dot" />}
         </button>
 
+        <button
+          className={`nav-item ${activePage === 'about' ? 'active' : ''}`}
+          onClick={() => setActivePage('about')}
+        >
+          <Info size={18} />
+          About &amp; Monetization
+          {activePage === 'about' && <span className="nav-dot" />}
+        </button>
+
+        <button
+          className={`nav-item ${activePage === 'upgrade' ? 'active' : ''}`}
+          onClick={() => setActivePage('upgrade')}
+        >
+          <Crown size={18} />
+          Upgrade / Premium
+          <span
+            className={`pill ${isPremium ? 'good' : ''}`}
+            style={{ marginLeft: 'auto', fontSize: 8, padding: '2px 5px' }}
+          >
+            {isPremium ? 'PRO' : 'UPGRADE'}
+          </span>
+        </button>
+
         <div className="sidebar-bottom">
           <div className="help-card">
             <div className="help-icon">
@@ -1974,25 +1940,25 @@ function App() {
           <div
             className="profile"
             onClick={() => setShowLogin(true)}
-            title={userState.activeUser ? `Signed in as ${userState.activeUser.email}` : 'Sign in with email'}
+            title={auth.user ? `Signed in as ${auth.user.email} (${auth.entitlement.effective_plan.toUpperCase()})` : 'Sign in with email'}
             style={{ cursor: 'pointer' }}
           >
             <div className="avatar">
-              {userState.activeUser
-                ? (userState.activeUser.name || userState.activeUser.email).slice(0, 2).toUpperCase()
+              {auth.user
+                ? (auth.profile?.display_name || auth.user.email).slice(0, 2).toUpperCase()
                 : 'ED'}
             </div>
 
             <div style={{ minWidth: 0, flex: 1 }}>
               <strong style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>
-                {userState.activeUser ? userState.activeUser.name : 'Guest workspace'}
+                {auth.user ? (auth.profile?.display_name || auth.user.email.split('@')[0]) : 'Guest workspace'}
               </strong>
               <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>
-                {userState.activeUser ? userState.activeUser.email : 'Sign in with email'}
+                {auth.user ? `${auth.user.email} · ${auth.entitlement.effective_plan.toUpperCase()}` : 'Sign in with email'}
               </span>
             </div>
 
-            {userState.activeUser ? (
+            {auth.user ? (
               <button
                 type="button"
                 className="profile-logout-btn"
@@ -2017,6 +1983,7 @@ function App() {
             EmuDesk <ChevronRight size={14} />{' '}
             <b>
               {activePage === 'overview' && 'Mirroring & Controls'}
+              {activePage === 'about' && 'About & Monetization'}
               {activePage === 'devices' && 'Devices'}
               {activePage === 'apps' && 'App management'}
               {activePage === 'instances' && 'Virtual devices'}
@@ -2026,6 +1993,7 @@ function App() {
               {activePage === 'emulator' && 'Built-in Emulator'}
               {activePage === 'sdk' && 'Android SDK Center'}
               {activePage === 'performance' && 'Performance'}
+              {activePage === 'upgrade' && 'Upgrade / Premium'}
             </b>
           </div>
 
@@ -2056,6 +2024,34 @@ function App() {
               title="Switch active device view & input target between Physical USB Android and Built-in Virtual Android"
             >
               {activeDeviceTarget === 'BUILT_IN_VIRTUAL_ANDROID' ? 'Target: Virtual Android' : 'Target: Physical USB'}
+            </button>
+
+            {appTimer && typeof appTimer.remainingSeconds === 'number' && (
+              <div
+                className="connection"
+                style={{
+                  borderColor: appTimer.remainingSeconds <= 300 ? '#f59e0b' : undefined,
+                  color: appTimer.remainingSeconds <= 300 ? '#f59e0b' : undefined,
+                }}
+                title={
+                  (appTimer.limitSeconds || 7200) >= 21600
+                    ? 'Whole-application 6-hour Premium session time limit'
+                    : 'Whole-application 2-hour session time limit'
+                }
+              >
+                {formatTimer(appTimer.remainingSeconds)}
+              </div>
+            )}
+
+            <button
+              type="button"
+              className={isPremium ? 'secondary-btn' : 'primary-btn'}
+              style={{ height: 30, padding: '0 10px', fontSize: 10.5 }}
+              onClick={() => setActivePage('upgrade')}
+              title={isPremium ? 'Manage EmuDesk Premium' : 'Upgrade to EmuDesk Premium (Adsless, 6-hr limit, Super Fast)'}
+            >
+              <Crown size={13} />
+              {isPremium ? (superFastActive ? 'PRO · Super Fast' : 'PRO') : 'Upgrade'}
             </button>
 
             <div
@@ -2363,6 +2359,13 @@ function App() {
                     ? `Streaming (${streamMetrics.streamFps} FPS · ${streamMetrics.renderHz} Hz)`
                     : 'Mirroring stopped'}
                 </strong>
+
+                {superFastActive && (
+                  <span className="pill good" style={{ fontSize: 10, padding: '2px 7px', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <Zap size={11} />
+                    Super Fast
+                  </span>
+                )}
 
                 <div className="km-mirror-bar">
                   <select
@@ -2951,12 +2954,15 @@ function App() {
                     <button
                       className="launch-btn"
                       disabled={!status.ready}
-                      onClick={() =>
+                      onClick={() => {
+                        const effectiveProfile = superFastActive && emulatorProfile === 'balanced'
+                          ? (premiumFeatures.streamProfile.emulatorProfile || 'performance')
+                          : emulatorProfile;
                         action(
-                          () => window.androidDesk.startEmulator(name, emulatorProfile),
-                          `Starting ${name} (${emulatorProfile})…`
-                        )
-                      }
+                          () => window.androidDesk.startEmulator(name, effectiveProfile),
+                          `Starting ${name} (${effectiveProfile})…`
+                        );
+                      }}
                     >
                       <Play size={14} fill="currentColor" />
                       Launch
@@ -3420,6 +3426,25 @@ function App() {
             </div>
           </section>
 
+          {activePage === 'overview' && (
+            <>
+              <AdContainer
+                placementId={AD_PLACEMENTS.DASHBOARD_FOOTER}
+                adsEnabled={effectiveAdsEnabled}
+                analyticsEnabled={monetizationPrefs.analyticsEnabled}
+                isMirroring={mirroring || Object.values(mirroringDevices).some(Boolean)}
+                isGameplay={keymapMode === 'play'}
+                isOnline={internetOnline}
+                compact
+              />
+              <SponsorBanner
+                sponsorshipsEnabled={monetizationPrefs.sponsorshipsEnabled}
+                analyticsEnabled={monetizationPrefs.analyticsEnabled}
+                compact
+              />
+            </>
+          )}
+
           <footer>
             EMUDESK
 
@@ -3430,6 +3455,30 @@ function App() {
             <span>v0.1.0 · Early development</span>
           </footer>
           </div>
+
+          {activePage === 'about' && (
+            <MonetizationSettingsPanel
+              prefs={{ ...monetizationPrefs, adsEnabled: effectiveAdsEnabled }}
+              onUpdatePrefs={updateMonetizationPrefs}
+              isOnline={internetOnline}
+              isMirroring={mirroring || Object.values(mirroringDevices).some(Boolean)}
+              isGameplay={keymapMode === 'play'}
+              isPremium={isPremium}
+              appVersion={updateInfo?.currentVersion || '0.2.30'}
+            />
+          )}
+
+          {activePage === 'upgrade' && (
+            <UpgradePage
+              auth={auth}
+              isPremium={isPremium}
+              superFastEnabled={superFastEnabled}
+              onToggleSuperFast={handleToggleSuperFast}
+              appTimer={appTimer}
+              onOpenLogin={() => setShowLogin(true)}
+              onBackOverview={() => setActivePage('overview')}
+            />
+          )}
         </div>
       </main>
     </div>

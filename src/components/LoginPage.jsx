@@ -1,38 +1,46 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  ArrowLeft, Eye, EyeOff, KeyRound, Layers3, Lock, LogIn, Mail, Trash2, User, UserPlus
+  ArrowLeft, Eye, EyeOff, KeyRound, Layers3, Lock, LogIn, Mail, RefreshCw, User, UserPlus
 } from 'lucide-react';
 
 export default function LoginPage({
-  accounts = [],
+  legacyAccounts = [],
   onLogin,
   onRegister,
-  onRequestOtp,
+  onResendVerification,
+  onForgotPassword,
   onResetPassword,
-  onRemoveAccount,
   onSkip,
   busy = false,
-  error = ''
+  error = '',
+  notice = '',
+  pendingVerificationEmail = '',
+  passwordRecoveryMode = false,
 }) {
-  const [mode, setMode] = useState('login'); // 'login' | 'register' | 'forgot'
+  const [mode, setMode] = useState(passwordRecoveryMode ? 'reset' : 'login'); // 'login' | 'register' | 'forgot' | 'reset'
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [otp, setOtp] = useState('');
-  const [otpBanner, setOtpBanner] = useState('');
-  const [otpSent, setOtpSent] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [localError, setLocalError] = useState('');
+  const [resetSent, setResetSent] = useState(false);
+
+  useEffect(() => {
+    if (passwordRecoveryMode) {
+      setMode('reset');
+      setLocalError('');
+      setPassword('');
+      setConfirmPassword('');
+    }
+  }, [passwordRecoveryMode]);
 
   const switchMode = nextMode => {
     setMode(nextMode);
     setLocalError('');
     setPassword('');
     setConfirmPassword('');
-    setOtp('');
-    setOtpBanner('');
-    setOtpSent(false);
+    setResetSent(false);
   };
 
   const handleLoginSubmit = async event => {
@@ -47,7 +55,11 @@ export default function LoginPage({
       return;
     }
     setLocalError('');
-    await onLogin(trimmed, password);
+    try {
+      await onLogin({ email: trimmed, password });
+    } catch {
+      // error surfaced via props.error
+    }
   };
 
   const handleRegisterSubmit = async event => {
@@ -57,8 +69,8 @@ export default function LoginPage({
       setLocalError('Please enter a valid email address.');
       return;
     }
-    if (password.length < 6) {
-      setLocalError('Password must be at least 6 characters.');
+    if (password.length < 8) {
+      setLocalError('Password must be at least 8 characters.');
       return;
     }
     if (password !== confirmPassword) {
@@ -66,10 +78,14 @@ export default function LoginPage({
       return;
     }
     setLocalError('');
-    await onRegister(trimmed, password, name.trim());
+    try {
+      await onRegister({ email: trimmed, password, displayName: name.trim() });
+    } catch {
+      // error surfaced via props.error
+    }
   };
 
-  const handleSendOtp = async event => {
+  const handleForgotSubmit = async event => {
     event.preventDefault();
     const trimmed = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
@@ -77,22 +93,14 @@ export default function LoginPage({
       return;
     }
     setLocalError('');
-    const result = await onRequestOtp(trimmed);
-    if (result?.otp) {
-      setOtpSent(true);
-      setOtpBanner(`Your 6-digit OTP for ${result.email} is ${result.otp} (valid for 10 minutes). Your saved app data will not be deleted.`);
-    }
+    const res = await onForgotPassword(trimmed);
+    if (res?.ok) setResetSent(true);
   };
 
   const handleResetSubmit = async event => {
     event.preventDefault();
-    const trimmed = email.trim().toLowerCase();
-    if (!otp.trim()) {
-      setLocalError('Please enter the 6-digit OTP.');
-      return;
-    }
-    if (password.length < 6) {
-      setLocalError('New password must be at least 6 characters.');
+    if (password.length < 8) {
+      setLocalError('New password must be at least 8 characters.');
       return;
     }
     if (password !== confirmPassword) {
@@ -100,10 +108,11 @@ export default function LoginPage({
       return;
     }
     setLocalError('');
-    await onResetPassword(trimmed, otp.trim(), password);
+    await onResetPassword(password);
   };
 
   const displayError = localError || error;
+  const verifyTargetEmail = pendingVerificationEmail || email.trim().toLowerCase();
 
   return (
     <div className="login-shell">
@@ -114,11 +123,11 @@ export default function LoginPage({
           </div>
           <div>
             <strong>EmuDesk</strong>
-            <span>LOCAL WORKSPACE ACCOUNT</span>
+            <span>EMUDESK ACCOUNT</span>
           </div>
         </div>
 
-        {mode !== 'forgot' && (
+        {mode !== 'forgot' && mode !== 'reset' && (
           <div className="login-tabs" role="tablist">
             <button
               type="button"
@@ -137,11 +146,29 @@ export default function LoginPage({
           </div>
         )}
 
+        {notice && <div className="login-info" role="status">{notice}</div>}
+
+        {pendingVerificationEmail && onResendVerification && (
+          <div className="login-info" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+            <span>Verify <strong>{pendingVerificationEmail}</strong> to sign in.</span>
+            <button
+              type="button"
+              className="secondary-btn"
+              style={{ height: 28, padding: '0 10px', fontSize: 11 }}
+              disabled={busy}
+              onClick={() => onResendVerification(verifyTargetEmail)}
+            >
+              <RefreshCw size={12} />
+              Resend verification
+            </button>
+          </div>
+        )}
+
         {mode === 'login' && (
           <>
             <h1>Sign in</h1>
             <p className="login-subtitle">
-              Sign in with your registered email and password to load your saved local settings.
+              Sign in with your verified EmuDesk account to sync your profile and plan entitlement.
             </p>
 
             <form className="login-form" onSubmit={handleLoginSubmit}>
@@ -178,6 +205,7 @@ export default function LoginPage({
                     className="login-eye-btn"
                     onClick={() => setShowPassword(v => !v)}
                     tabIndex={-1}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
                     title={showPassword ? 'Hide password' : 'Show password'}
                   >
                     {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
@@ -195,7 +223,7 @@ export default function LoginPage({
                 </button>
               </div>
 
-              {displayError && <div className="login-error">{displayError}</div>}
+              {displayError && <div className="login-error" role="alert">{displayError}</div>}
 
               <button type="submit" className="primary-btn login-submit" disabled={busy}>
                 <LogIn size={15} />
@@ -209,7 +237,7 @@ export default function LoginPage({
           <>
             <h1>Create account</h1>
             <p className="login-subtitle">
-              Register one local account per email to save your HUD controls and audio preferences.
+              Create your verified EmuDesk account. Password must be at least 8 characters.
             </p>
 
             <form className="login-form" onSubmit={handleRegisterSubmit}>
@@ -251,7 +279,7 @@ export default function LoginPage({
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={e => setPassword(e.target.value)}
-                    placeholder="At least 6 characters"
+                    placeholder="At least 8 characters"
                     autoComplete="new-password"
                     required
                   />
@@ -260,6 +288,7 @@ export default function LoginPage({
                     className="login-eye-btn"
                     onClick={() => setShowPassword(v => !v)}
                     tabIndex={-1}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
                     title={showPassword ? 'Hide password' : 'Show password'}
                   >
                     {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
@@ -282,7 +311,7 @@ export default function LoginPage({
                 </div>
               </label>
 
-              {displayError && <div className="login-error">{displayError}</div>}
+              {displayError && <div className="login-error" role="alert">{displayError}</div>}
 
               <button type="submit" className="primary-btn login-submit" disabled={busy}>
                 <UserPlus size={15} />
@@ -303,110 +332,102 @@ export default function LoginPage({
               Back to sign in
             </button>
 
-            <h1>Reset password via OTP</h1>
+            <h1>Forgot password</h1>
             <p className="login-subtitle">
-              Create a new password using a 6-digit OTP. All your saved app data stays intact.
+              Enter your registered email address to receive a secure password reset link.
             </p>
 
-            {!otpSent ? (
-              <form className="login-form" onSubmit={handleSendOtp}>
-                <label className="login-field">
-                  <span>Registered email</span>
-                  <div className="login-input-wrap">
-                    <Mail size={15} />
-                    <input
-                      type="email"
-                      value={email}
-                      onChange={e => setEmail(e.target.value)}
-                      placeholder="you@example.com"
-                      autoFocus
-                      required
-                    />
-                  </div>
-                </label>
+            <form className="login-form" onSubmit={handleForgotSubmit}>
+              <label className="login-field">
+                <span>Registered email</span>
+                <div className="login-input-wrap">
+                  <Mail size={15} />
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={e => setEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    autoFocus
+                    required
+                  />
+                </div>
+              </label>
 
-                {displayError && <div className="login-error">{displayError}</div>}
+              {displayError && <div className="login-error" role="alert">{displayError}</div>}
 
-                <button type="submit" className="primary-btn login-submit" disabled={busy}>
-                  <KeyRound size={15} />
-                  {busy ? 'Generating OTP…' : 'Send OTP'}
-                </button>
-              </form>
-            ) : (
-              <form className="login-form" onSubmit={handleResetSubmit}>
-                {otpBanner && <div className="login-info">{otpBanner}</div>}
-
-                <label className="login-field">
-                  <span>6-digit OTP</span>
-                  <div className="login-input-wrap">
-                    <KeyRound size={15} />
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={otp}
-                      onChange={e => setOtp(e.target.value)}
-                      placeholder="123456"
-                      maxLength={6}
-                      autoFocus
-                      required
-                    />
-                  </div>
-                </label>
-
-                <label className="login-field">
-                  <span>New password</span>
-                  <div className="login-input-wrap">
-                    <Lock size={15} />
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      value={password}
-                      onChange={e => setPassword(e.target.value)}
-                      placeholder="At least 6 characters"
-                      autoComplete="new-password"
-                      required
-                    />
-                    <button
-                      type="button"
-                      className="login-eye-btn"
-                      onClick={() => setShowPassword(v => !v)}
-                      tabIndex={-1}
-                    >
-                      {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
-                    </button>
-                  </div>
-                </label>
-
-                <label className="login-field">
-                  <span>Confirm new password</span>
-                  <div className="login-input-wrap">
-                    <Lock size={15} />
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      value={confirmPassword}
-                      onChange={e => setConfirmPassword(e.target.value)}
-                      placeholder="Re-enter new password"
-                      autoComplete="new-password"
-                      required
-                    />
-                  </div>
-                </label>
-
-                {displayError && <div className="login-error">{displayError}</div>}
-
-                <button type="submit" className="primary-btn login-submit" disabled={busy}>
-                  <KeyRound size={15} />
-                  {busy ? 'Resetting…' : 'Set new password & sign in'}
-                </button>
-              </form>
-            )}
+              <button type="submit" className="primary-btn login-submit" disabled={busy}>
+                <KeyRound size={15} />
+                {busy ? 'Sending reset link…' : resetSent ? 'Resend reset link' : 'Send reset link'}
+              </button>
+            </form>
           </>
         )}
 
-        {mode === 'login' && accounts.length > 0 && (
+        {mode === 'reset' && (
+          <>
+            <h1>Set new password</h1>
+            <p className="login-subtitle">
+              Choose a new password (at least 8 characters) for your EmuDesk account.
+            </p>
+
+            <form className="login-form" onSubmit={handleResetSubmit}>
+              <label className="login-field">
+                <span>New password</span>
+                <div className="login-input-wrap">
+                  <Lock size={15} />
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={password}
+                    onChange={e => setPassword(e.target.value)}
+                    placeholder="At least 8 characters"
+                    autoComplete="new-password"
+                    autoFocus
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="login-eye-btn"
+                    onClick={() => setShowPassword(v => !v)}
+                    tabIndex={-1}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
+                  </button>
+                </div>
+              </label>
+
+              <label className="login-field">
+                <span>Confirm new password</span>
+                <div className="login-input-wrap">
+                  <Lock size={15} />
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={confirmPassword}
+                    onChange={e => setConfirmPassword(e.target.value)}
+                    placeholder="Re-enter new password"
+                    autoComplete="new-password"
+                    required
+                  />
+                </div>
+              </label>
+
+              {displayError && <div className="login-error" role="alert">{displayError}</div>}
+
+              <button type="submit" className="primary-btn login-submit" disabled={busy}>
+                <KeyRound size={15} />
+                {busy ? 'Updating password…' : 'Update password'}
+              </button>
+            </form>
+          </>
+        )}
+
+        {mode === 'login' && legacyAccounts.length > 0 && (
           <div className="saved-accounts">
-            <div className="saved-accounts-label">REGISTERED ACCOUNTS ON THIS PC</div>
+            <div className="saved-accounts-label">
+              LEGACY LOCAL PROFILES (REGISTER WITH SUPABASE TO MIGRATE)
+            </div>
             <div className="saved-accounts-list">
-              {accounts.map(account => (
+              {legacyAccounts.map(account => (
                 <div key={account.email} className="saved-account-row">
                   <button
                     type="button"
@@ -416,7 +437,7 @@ export default function LoginPage({
                       setEmail(account.email);
                       setLocalError('');
                     }}
-                    title="Fill email to sign in with password"
+                    title="Fill email (requires verified Supabase account)"
                   >
                     <div className="avatar">
                       {(account.name || account.email).slice(0, 2).toUpperCase()}
@@ -426,17 +447,6 @@ export default function LoginPage({
                       <span>{account.email}</span>
                     </div>
                   </button>
-                  {onRemoveAccount && (
-                    <button
-                      type="button"
-                      className="saved-account-remove"
-                      title={`Remove ${account.email}`}
-                      disabled={busy}
-                      onClick={() => onRemoveAccount(account.email)}
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  )}
                 </div>
               ))}
             </div>

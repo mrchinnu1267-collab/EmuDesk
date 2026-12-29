@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EmuDesk — Complete Authentication</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: #f8fafc;
+      color: #18181b;
+    }
+    .card {
+      width: 100%;
+      max-width: 460px;
+      background: #ffffff;
+      border: 1px solid #e4e4e7;
+      border-radius: 14px;
+      padding: 24px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06);
+      display: grid;
+      gap: 14px;
+    }
+    h1 { margin: 0; font-size: 19px; }
+    p { margin: 0; font-size: 13.5px; color: #52525b; line-height: 1.5; }
+    .status {
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      border: 1px solid #e4e4e7;
+      background: #fafafa;
+    }
+    .status.error {
+      border-color: #fecaca;
+      background: #fef2f2;
+      color: #b91c1c;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 40px;
+      padding: 0 16px;
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-weight: 600;
+      text-decoration: none;
+      background: #facc15;
+      color: #18181b;
+      border: 1px solid #eab308;
+      cursor: pointer;
+    }
+    .muted { font-size: 11.5px; color: #71717a; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>EmuDesk Authentication</h1>
+    <p id="summary">Validating your authentication callback…</p>
+    <div id="statusBox" class="status">Preparing to open EmuDesk…</div>
+    <a id="openAppBtn" class="btn" href="emudesk://auth/callback" style="display:none;">Open EmuDesk</a>
+    <p class="muted">
+      Tokens are forwarded only to your local EmuDesk desktop app via <code>emudesk://auth/callback</code> and are never logged or sent to third-party scripts.
+    </p>
+  </main>
+
+  <script>
+    (function () {
+      const summaryEl = document.getElementById('summary');
+      const statusEl = document.getElementById('statusBox');
+      const openBtn = document.getElementById('openAppBtn');
+
+      const query = new URLSearchParams(window.location.search);
+      const hashStr = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : window.location.hash;
+      const hash = new URLSearchParams(hashStr);
+
+      const error = query.get('error') || hash.get('error') || '';
+      const errorDesc = query.get('error_description') || hash.get('error_description') || '';
+      const hasCode = Boolean(query.get('code'));
+      const hasOtp = Boolean(query.get('token_hash') && query.get('type'));
+      const hasTokens = Boolean(hash.get('access_token') && hash.get('refresh_token'));
+
+      if (error || errorDesc) {
+        summaryEl.textContent = 'This verification or password reset link could not be completed.';
+        statusEl.className = 'status error';
+        statusEl.textContent = errorDesc || 'The link may have expired or already been used. Please request a new link inside EmuDesk.';
+        return;
+      }
+
+      if (!hasCode && !hasOtp && !hasTokens) {
+        summaryEl.textContent = 'No authentication callback parameters were found.';
+        statusEl.className = 'status error';
+        statusEl.textContent = 'Please open EmuDesk and request a new verification or password reset email.';
+        return;
+      }
+
+      const deepLink = 'emudesk://auth/callback' + (window.location.search || '') + (window.location.hash || '');
+      openBtn.href = deepLink;
+      openBtn.style.display = 'inline-flex';
+      summaryEl.textContent = 'Click "Open EmuDesk" below to finish signing in inside the desktop application.';
+      statusEl.textContent = 'EmuDesk will validate this confirmation directly with Supabase.';
+
+      // Clear sensitive parameters from browser history
+      try {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      } catch (_) {}
+
+      // Attempt automatic handoff to the registered desktop scheme
+      window.location.href = deepLink;
+    })();
+  </script>
+</body>
+</html>

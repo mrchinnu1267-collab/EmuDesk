@@ -15,7 +15,7 @@
 
 body {
   margin: 0;
-  min-width: 1120px;
+  min-width: 0;
   background: #ffffff;
   color: #18181b;
 }
