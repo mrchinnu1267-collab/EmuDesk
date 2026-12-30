@@ -540,29 +540,45 @@ function App() {
     }
   }, [refresh]);
 
+  const initialSyncDoneRef = useRef(false);
+
   useEffect(() => {
-    refresh();
+    if (showConnectNote || initialSyncDoneRef.current) return undefined;
+    initialSyncDoneRef.current = true;
 
-    window.androidDesk.keymapListProfiles?.().then(result => {
-      const list = result?.profiles || [];
-      setKeymapProfiles(list);
-      if (list.length) {
-        setActiveProfileId(prev => prev || list[0].id);
-      }
-    }).catch(() => {});
+    const startRefreshTimer = setTimeout(() => {
+      refresh();
+    }, 60);
 
-    window.androidDesk.listSystemImages?.().then(result => {
-      const imgs = result?.images || [];
-      setSystemImages(imgs);
-      if (imgs.length) {
-        setNewAvdImage(prev => prev || imgs[0].packageName);
-      }
-    }).catch(() => {});
+    const secondaryTimer = setTimeout(() => {
+      window.androidDesk.keymapListProfiles?.().then(result => {
+        const list = result?.profiles || [];
+        setKeymapProfiles(list);
+        if (list.length) {
+          setActiveProfileId(prev => prev || list[0].id);
+        }
+      }).catch(() => {});
 
-    window.androidDesk.getPerformanceTelemetry?.('').then(result => {
-      if (result) setTelemetry(result);
-    }).catch(() => {});
+      window.androidDesk.listSystemImages?.().then(result => {
+        const imgs = result?.images || [];
+        setSystemImages(imgs);
+        if (imgs.length) {
+          setNewAvdImage(prev => prev || imgs[0].packageName);
+        }
+      }).catch(() => {});
 
+      window.androidDesk.getPerformanceTelemetry?.('').then(result => {
+        if (result) setTelemetry(result);
+      }).catch(() => {});
+    }, 600);
+
+    return () => {
+      clearTimeout(startRefreshTimer);
+      clearTimeout(secondaryTimer);
+    };
+  }, [showConnectNote, refresh]);
+
+  useEffect(() => {
     const unsubscribe = window.androidDesk.onLog(entry => {
       setLogs(previous => [entry, ...previous].slice(0, 30));
     });
@@ -1711,8 +1727,7 @@ function App() {
             position: 'fixed',
             inset: 0,
             zIndex: 9999,
-            background: 'rgba(9, 9, 11, 0.72)',
-            backdropFilter: 'blur(6px)',
+            background: 'rgba(9, 9, 11, 0.82)',
             display: 'grid',
             placeItems: 'center',
             padding: 20
@@ -1849,8 +1864,13 @@ function App() {
         </button>
 
         <button
-          className={`nav-item ${activePage === 'controls' ? 'active' : ''}`}
-          onClick={() => setActivePage('controls')}
+          className={`nav-item ${activePage === 'overview' ? 'active' : ''}`}
+          onClick={() => {
+            setActivePage('overview');
+            requestAnimationFrame(() => {
+              document.getElementById('overview-game-controls')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            });
+          }}
         >
           <Gamepad2 size={18} />
           Game controls
@@ -1989,7 +2009,6 @@ function App() {
               {activePage === 'instances' && 'Virtual devices'}
               {activePage === 'gamecenter' && 'Game Center'}
               {activePage === 'virtual' && 'Virtual Android'}
-              {activePage === 'controls' && 'Game controls'}
               {activePage === 'emulator' && 'Built-in Emulator'}
               {activePage === 'sdk' && 'Android SDK Center'}
               {activePage === 'performance' && 'Performance'}
@@ -2732,10 +2751,9 @@ function App() {
               </div>
             </div>
           </section>
-          </div>
 
-          {/* GAME CONTROLS & KEYMAPPING */}
-          <div className={activePage === 'controls' ? '' : 'page-hidden'}>
+          {/* GAME CONTROLS & KEYMAPPING (IN OVERVIEW) */}
+          <div id="overview-game-controls" style={{ marginTop: 20 }}>
           <GameControlsPanel
             profiles={keymapProfiles}
             activeProfile={activeProfile}
@@ -2773,8 +2791,12 @@ function App() {
               setActivePage('overview');
               toggleLargeMirror();
             }}
-            onJumpToMirror={() => setActivePage('overview')}
+            onJumpToMirror={() => {
+              setActivePage('overview');
+              mirrorPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }}
           />
+          </div>
           </div>
 
           {/* PERFORMANCE & DIAGNOSTICS */}

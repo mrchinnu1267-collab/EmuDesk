@@ -173,11 +173,11 @@ function runWithSdkEnv(file, args = [], options = {}) {
   return run(file, args, { env: childEnv, ...options });
 }
 
-async function ensureSdkInitialized() {
+async function ensureSdkInitialized({ verifyChecksums = false, initAdb = false } = {}) {
   const service = getSdkService();
   if (!service.initialized) {
     if (!sdkInitPromise) {
-      sdkInitPromise = service.initialize({ initAdb: true, verifyChecksums: true })
+      sdkInitPromise = service.initialize({ initAdb, verifyChecksums })
         .finally(() => { sdkInitPromise = null; });
     }
     await sdkInitPromise;
@@ -1840,10 +1840,10 @@ ipcMain.handle('desk:user-remove', async (_event, email) => {
 // ==========================================
 
   app.whenReady().then(() => {
-  ensureSdkInitialized().catch(error => {
-    log(`Built-in SDK initialization error: ${error.message}`, 'warning');
-  });
+  createWindow();
+
   const dispEngine = getDisplayEngine();
+  dispEngine.attachWindow(win);
   dispEngine.attachListeners();
   registerVirtualEngineIpc(ipcMain, {
     manager: getVirtualEngineManager(),
@@ -1853,6 +1853,13 @@ ipcMain.handle('desk:user-remove', async (_event, email) => {
     gpuEngine: getGpuEngine(),
     getDisplayInfo: () => dispEngine.getInfo()
   });
+
+  // Initialize built-in SDK & ADB asynchronously after first paint so startup never freezes
+  setTimeout(() => {
+    ensureSdkInitialized({ initAdb: true, verifyChecksums: false }).catch(error => {
+      log(`Built-in SDK initialization error: ${error.message}`, 'warning');
+    });
+  }, 1500);
   ipcMain.handle('desk:get-app-timer', async () => {
     return appSessionTimer
       ? appSessionTimer.getState()
@@ -1894,9 +1901,6 @@ ipcMain.handle('desk:user-remove', async (_event, email) => {
       return { ok: false, error: err?.message || 'Invalid URL' };
     }
   });
-
-  createWindow();
-  dispEngine.attachWindow(win);
 
   appSessionTimer = new AppSessionTimer({
     limitSeconds: DEFAULT_APP_SESSION_LIMIT_SECONDS,
